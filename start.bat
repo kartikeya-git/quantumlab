@@ -12,7 +12,7 @@ if defined HASUV (uv venv --clear --python 3.12 .venv || goto :fail) else (py -3
 if defined HASUV (uv pip sync --python .venv\Scripts\python.exe requirements.txt || goto :fail) else (.venv\Scripts\python -m pip install -r requirements.txt || goto :fail)
 copy /y requirements.txt .venv\installed.txt >nul
 :run
-.venv\Scripts\python server.py %*
+.venv\Scripts\python api.py %* || .venv\Scripts\python server.py %*
 goto :eof
 :fail
 echo Setup failed. Python 3.12 is needed: install it from python.org, or install uv.

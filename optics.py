@@ -424,8 +424,16 @@ class Component:
             raise ValueError(f"{CATALOG[self.type]['label']}: position and angles must be finite numbers")
         self.x, self.y, self.z = self.R.T
         self.surfaces, self.box = self._geometry()
+        r_max = 0.0
         for s in self.surfaces:
             s.c, s.n = self.pos + self.R @ s.c, self.R @ s.n
+            d_c = s.c - self.pos
+            r_max = max(r_max, math.sqrt(float(d_c @ d_c)) + s.outer)
+        if self.box:
+            c0, h0 = self.box
+            r_max = max(r_max, math.hypot(*c0) + math.hypot(*h0))
+        self.bound_r = r_max + 1e-4
+        self.bound_r2 = self.bound_r * self.bound_r
 
     def _geometry(self):
         t, p, back = self.type, self.p, [-1, 0, 0]
@@ -455,6 +463,14 @@ class Component:
 
     def hit(self, o, k):
         """Nearest intersection as (distance, surface or None for an opaque part)."""
+        dx = float(self.pos[0] - o[0])
+        dy = float(self.pos[1] - o[1])
+        dz = float(self.pos[2] - o[2])
+        proj = dx * float(k[0]) + dy * float(k[1]) + dz * float(k[2])
+        if proj < -self.bound_r:
+            return None
+        if (dx * dx + dy * dy + dz * dz) - proj * proj > self.bound_r2:
+            return None
         best = None
         for s in self.surfaces:
             kn = k @ s.n

@@ -1,0 +1,388 @@
+@import "tailwindcss";
+
+:root {
+  /* QuantumLab Calm Obsidian Dark (3-step tonal ladder inspired by dytoclickv2 + Apple Pro) */
+  --bg: #000000;
+  --bg-elev: #08080A;
+  --surface: #0B0B0D;
+  --surface-2: #161619;
+  --surface-hover: #202026;
+  --surface-recessed: #070709;
+  --glass: rgba(13, 13, 16, 0.88);
+  --glass-strong: rgba(15, 15, 19, 0.94);
+  --card: #121216;
+  --card-bg: #0B0B0D;
+  --border: #242429;
+  --border-hi: #34343D;
+  --ink: #EDEDF3;
+  --ink2: #9C9CA7;
+  --ink3: #686874;
+
+  /* Tactile, refined studio accent & status tokens */
+  --accent: #3B82F6;
+  --accent-hi: #6EA8FE;
+  --accent-deep: #2563EB;
+  --accent-soft: color-mix(in oklab, #3B82F6 16%, transparent);
+  --copper: #E07A5F;
+  --copper-hi: #EA8F77;
+  --copper-soft: color-mix(in oklab, #E07A5F 14%, transparent);
+  --cobalt: #3B82F6;
+  --cobalt-hi: #6EA8FE;
+  --orange: #E07A5F;
+  --warn: #E0A33E;
+  --warn-soft: color-mix(in oklab, #E0A33E 15%, transparent);
+  --beam: #E5485A;
+  --beam-deep: #C73245;
+  --danger: #E5485A;
+  --danger-soft: color-mix(in oklab, #E5485A 15%, transparent);
+  --ok: #34C37A;
+  --ok-deep: #239B5E;
+  --ok-soft: color-mix(in oklab, #34C37A 15%, transparent);
+
+  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.32);
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+}
+
+:root[data-theme="light"] {
+  /* QuantumLab Calm Daylight Studio (inspired by dytoclickv2 light palette) */
+  --bg: #F6F7FB;
+  --bg-elev: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-2: #EDF0F4;
+  --surface-hover: #E3E7EE;
+  --surface-recessed: #EEF1F6;
+  --glass: rgba(255, 255, 255, 0.90);
+  --glass-strong: rgba(255, 255, 255, 0.96);
+  --card: #FFFFFF;
+  --card-bg: #F6F7FB;
+  --border: #DFE1EA;
+  --border-hi: #C7CBD9;
+  --ink: #1C1C28;
+  --ink2: #626478;
+  --ink3: #8F92A6;
+
+  --accent: #2B6CD9;
+  --accent-hi: #1D56B8;
+  --accent-deep: #1E4EB0;
+  --accent-soft: #E4EDFF;
+  --copper: #C2572C;
+  --copper-hi: #A8441D;
+  --copper-soft: #FCEAE2;
+  --cobalt: #2B6CD9;
+  --cobalt-hi: #1D56B8;
+  --orange: #C2572C;
+  --warn: #B7791F;
+  --warn-soft: #FBF0D9;
+  --beam: #D93848;
+  --beam-deep: #B82536;
+  --danger: #D93848;
+  --danger-soft: #FFE7EA;
+  --ok: #268E59;
+  --ok-deep: #1C7246;
+  --ok-soft: #E3F5EB;
+
+  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --shadow-popover: 0 10px 28px rgba(28, 28, 40, 0.10), 0 1px 4px rgba(28, 28, 40, 0.06);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+html {
+  margin: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body, #root {
+  margin: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  caret-color: var(--accent);
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+input:focus,
+input:focus-visible,
+select:focus,
+select:focus-visible,
+textarea:focus,
+textarea:focus-visible {
+  outline: none;
+}
+
+.pro-input {
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+.pro-input:focus,
+.pro-input:focus-visible {
+  outline: none;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 22%, transparent);
+}
+.pro-input-bare:focus,
+.pro-input-bare:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Calm, GPU-fast Flush Studio Surfaces (solid opaque = zero backdrop compositing lag) */
+.pro-toolbar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.pro-lcd {
+  background: #070709;
+  border: 1px solid #24242A;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65);
+  color: #EDEDF3;
+}
+:root[data-theme="light"] .pro-lcd {
+  background: #17181F;
+  border: 1px solid rgba(28, 28, 40, 0.24);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+  color: #F4F5FA;
+}
+
+.pro-dock-left {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.pro-dock-right {
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+
+.pro-dock-bottom {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+/* Soft Floating Popovers & Canvas HUDs (lightweight 14px blur for 60fps WebGPU fluidity) */
+.pro-popover,
+.glass,
+.glass-strong,
+.hud-island,
+.inspector-deck {
+  background: var(--glass-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-hi);
+  box-shadow: var(--shadow-popover), var(--specular);
+}
+
+/* Soft Tactile Controls */
+.recessed-well {
+  background: var(--surface-recessed);
+  border: 1px solid var(--border);
+}
+
+.seg-active {
+  background: linear-gradient(180deg, #252730 0%, #1B1D24 100%);
+  color: var(--ink);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 1px 3px rgba(0, 0, 0, 0.36);
+}
+:root[data-theme="light"] .seg-active {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7F8FC 100%);
+  color: var(--ink);
+  border: 1px solid rgba(28, 28, 40, 0.09);
+  box-shadow: 0 1px 3px rgba(28, 28, 40, 0.09);
+}
+
+.pro-key {
+  background: linear-gradient(180deg, #1B1C22 0%, #15161B 100%);
+  border: 1px solid #2A2C35;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.22);
+  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+.pro-key:hover {
+  background: linear-gradient(180deg, #242630 0%, #1C1E26 100%);
+  border-color: #3D4150;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+.pro-key:active {
+  transform: translateY(0.5px);
+}
+:root[data-theme="light"] .pro-key {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F5F7FB 100%);
+  border-color: #D5D9E5;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 2px rgba(28, 28, 40, 0.05);
+}
+:root[data-theme="light"] .pro-key:hover {
+  background: linear-gradient(180deg, #FFFFFF 0%, #ECEFF7 100%);
+  border-color: #B9C0D4;
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 5px rgba(28, 28, 40, 0.08);
+}
+
+/* Tactile Sapphire Primary Button */
+.pro-primary {
+  background: linear-gradient(180deg, #4D8EF7 0%, #2B6CE6 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(138, 184, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 2px 8px rgba(37, 99, 235, 0.30);
+  transition: filter 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+.pro-primary:hover {
+  filter: brightness(1.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 3px 12px rgba(59, 130, 246, 0.42);
+}
+:root[data-theme="light"] .pro-primary {
+  background: linear-gradient(180deg, #3A7CF0 0%, #225AD0 100%);
+  border-color: rgba(25, 72, 178, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 6px rgba(34, 90, 208, 0.24);
+}
+
+/* Tactile Optical Laser Pulse Action Button */
+.pro-btn-pulse {
+  background: linear-gradient(180deg, #F05A6B 0%, #CE3348 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 166, 176, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 8px rgba(214, 51, 72, 0.32);
+  transition: filter 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+.pro-btn-pulse:hover {
+  filter: brightness(1.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 3px 12px rgba(229, 72, 90, 0.42);
+}
+
+/* Soft Tinted Accent / Active Instrument Pill */
+.pro-btn-tint {
+  background: color-mix(in oklab, var(--accent) 16%, var(--surface-2));
+  color: var(--accent-hi);
+  border: 1px solid color-mix(in oklab, var(--accent) 40%, var(--border));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.pro-btn-tint:hover {
+  background: color-mix(in oklab, var(--accent) 23%, var(--surface-2));
+  border-color: color-mix(in oklab, var(--accent) 56%, var(--border));
+}
+:root[data-theme="light"] .pro-btn-tint {
+  background: #EAF1FF;
+  color: #1D56B8;
+  border-color: #BDD3FA;
+}
+:root[data-theme="light"] .pro-btn-tint:hover {
+  background: #DCE8FF;
+  border-color: #96B9F7;
+}
+
+/* Soft Emerald Nominal / Aim Pill */
+.pro-btn-ok {
+  background: color-mix(in oklab, var(--ok) 15%, var(--surface-2));
+  color: var(--ok);
+  border: 1px solid color-mix(in oklab, var(--ok) 42%, var(--border));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.pro-btn-ok:hover {
+  background: color-mix(in oklab, var(--ok) 22%, var(--surface-2));
+}
+:root[data-theme="light"] .pro-btn-ok {
+  background: #E6F6ED;
+  color: #1C7246;
+  border-color: #B4E2C8;
+}
+
+/* Clean Lightweight Dot-Grid Canvas */
+.blueprint-surface {
+  background-color: var(--surface-recessed);
+  background-image: radial-gradient(rgba(156, 156, 167, 0.18) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+:root[data-theme="light"] .blueprint-surface {
+  background-color: #F4F6FA;
+  background-image: radial-gradient(rgba(28, 28, 40, 0.11) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(156, 156, 167, 0.24) transparent;
+}
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(156, 156, 167, 0.24); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(156, 156, 167, 0.42); }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+/* Vernier Micrometer Track */
+.drum-track {
+  position: relative;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-recessed);
+  overflow: hidden;
+  cursor: ew-resize;
+}
+:root[data-theme="light"] .drum-track {
+  background: linear-gradient(180deg, #E8EBF2, #F7F8FC 50%, #E5E8F0);
+}
+
+/* Precision Range Slider */
+input[type="range"].lab-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(156, 156, 167, 0.26);
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"].lab-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 1px solid rgba(28, 28, 40, 0.22);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.34);
+}
+
+/* React Flow controls styling */
+.react-flow__controls {
+  border: 1px solid var(--border) !important;
+  border-radius: 10px !important;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16) !important;
+}
+.react-flow__controls-button {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  fill: var(--ink) !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+.react-flow__controls-button:hover { background: var(--surface-hover) !important; }
+.react-flow__controls-button svg { fill: currentColor !important; }
+.react-flow__node { font-family: inherit; }
+.react-flow__attribution { display: none !important; }
+.katex-display { margin: 4px 0 !important; overflow-x: auto; overflow-y: hidden; }

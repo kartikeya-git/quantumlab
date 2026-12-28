@@ -89,6 +89,60 @@ def _difference(a, b):
     return float(worst)
 
 
+def trace_fast(scene, settings=None):
+    """Geometry-only 3D beam trace (< 5 ms) for 60 fps live dragging without running the quantum solve."""
+    import optics as O
+    from .util import FREE_END, TWOPI
+
+    settings = settings or {}
+    mode = settings.get("mode") or scene.get("mode") or "real"
+    if mode == "theory":
+        mode = "ideal"
+    bench = Bench(scene, mode)
+    out, fib = [], {}
+
+    for c in bench.comps:
+        if c.type not in ("laser", "emitter", "sld", "fock", "entangled"):
+            continue
+        lam = c.p["wavelength_nm"] * 1e-9
+        g = Graph(bench, lam)
+        sh = O.Shape.waist(lam, c.p["waist_mm"] * 1e-3)
+        if c.type == "laser":
+            flux = max(1.0, (c.p["power_mw"] * 1e-3) / (O.HBAR * TWOPI * O.C / lam))
+            g.node("free", (c.id, "out"), c.pos, c.x, sh, flux)
+        elif c.type == "sld":
+            flux = max(1.0, (c.p["power_mw"] * 1e-3) / (O.HBAR * TWOPI * O.C / lam))
+            g.node("free", (c.id, "out"), c.pos, c.x, sh, flux)
+        elif c.type == "emitter":
+            flux = max(1.0, c.p["rep_mhz"] * 1e6 * max(c.p["brightness"], 1e-3))
+            g.node("free", (c.id, "out"), c.pos, c.x, sh, flux)
+        elif c.type == "fock":
+            flux = max(1.0, c.p["rep_mhz"] * 1e6 * c.p["photons"] * max(c.p["brightness"], 1e-3))
+            g.node("free", (c.id, "out"), c.pos, c.x, sh, flux)
+        elif c.type == "entangled":
+            flux = max(1.0, c.p["rep_mhz"] * 1e6 * max(c.p["brightness"], 1e-3))
+            ports = 3 if c.p["state"] in ("GHZ", "W") else 2
+            offs = (-0.008, 0.008) if ports == 2 else (-0.012, 0.0, 0.012)
+            for idx, dy in enumerate(offs):
+                g.node("free", (c.id, f"out{idx}"), c.pos + dy * c.y, c.x, sh, flux)
+        g.trace()
+        kind = "laser" if c.type == "laser" else "thermal" if c.type == "sld" else "photon"
+        for n in g.nodes:
+            if n.flux < 0.1:
+                continue
+            if n.kind == "free":
+                L = FREE_END if n.end is None else n.end
+                e = n.pos + L * n.k
+                out.append(dict(kind=kind, nm=g.lam * 1e9, flux=n.flux, a=(n.pos * 1e3).tolist(), b=(e * 1e3).tolist(),
+                                w=[n.shape.w * 1e3, n.shape.travel(L).w * 1e3], open=n.end is None))
+            elif n.kind == "fiber":
+                f = fib.setdefault(bench.cables[n.key[0]][0], dict(flux=0.0, nm=0.0))
+                if n.flux > f["flux"]:
+                    f["nm"] = g.lam * 1e9
+                f["flux"] += n.flux
+    return dict(beams=out, fibers=fib, warnings=bench.warnings, hazards=bench.hazards)
+
+
 def simulate(scene, settings=None):
     """settings: mode ('real' | 'ideal'), bundle, solve (overrides the bundle), verify, formula {source, detector}."""
     settings = settings or {}

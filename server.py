@@ -40,6 +40,10 @@ def simulate_bench(q):
     return engine.simulate(q["scene"], q.get("settings"))
 
 
+def trace_bench(q):
+    return engine.trace_fast(q["scene"], q.get("settings"))
+
+
 def simulate_circuit(q):
     with ONE_CIRCUIT:
         return circuits.simulate(q)
@@ -66,7 +70,7 @@ def equations(req):
     return run(req["scene"], req.get("settings") or {})
 
 
-ROUTES = {"/api/simulate": simulate_bench, "/api/state": bench_state, "/api/circuit": simulate_circuit, "/api/qasm": convert,
+ROUTES = {"/api/simulate": simulate_bench, "/api/trace": trace_bench, "/api/state": bench_state, "/api/circuit": simulate_circuit, "/api/qasm": convert,
           "/api/events": events, "/api/analyse": analyse, "/api/network": network, "/api/lab": lab,
           "/api/equations": equations}
 
@@ -114,6 +118,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(200, dict(common, components=optics.CATALOG, fiber=optics.FIBER, presets=presets.PRESETS))
         if self.path == "/api/circuit":
             return self.reply(200, dict(common, gates={k: v[:3] for k, v in spec.GATES.items()}, noise=list(spec.NOISE)))
+        clean_path = self.path.split("?", 1)[0]
+        if clean_path == "/circuit.html":
+            self.send_response(302)
+            self.send_header("Location", "/circuits")
+            self.end_headers()
+            return
+        if clean_path in ("/", "/index.html", "/circuits", "/studio", "/studio/"):
+            self.path = "/studio/index.html"
+        elif clean_path.startswith("/assets/"):
+            self.path = f"/studio{clean_path}"
         super().do_GET()
 
     def do_POST(self):

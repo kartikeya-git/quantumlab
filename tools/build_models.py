@@ -422,16 +422,212 @@ def save(filename, models):
     print(f'wrote {filename}: {total} triangles, {(len(data) + len(head)) / 1e6:.1f} MB')
 
 
+# ---------------------------------------------------------------- parametric builders for all 47 catalog parts
+def source_head(body_mat='blue', tag='SOURCE', ports=1, snout='steel'):
+    put(box(112, 44, 42), body_mat, (-62, 0, Z), bevel=2.4)
+    for x in (-120, -4):
+        put(box(6, 46, 44), 'black', (x, 0, Z), bevel=1.4)
+    ys = (0,) if ports == 1 else (-8, 8) if ports == 2 else (-11, 0, 11)
+    for y in ys:
+        put(ring(7.5, 3.8, 5, 0.5, 36), snout, (1, y, Z), 'x')
+        put(disc(3.6, 1.2, 0.2, 24), 'dark', (0.5, y, Z), 'x', lines=False)
+    put(ring(3.2, 1.6, 2.0, 0.3, 24), 'steel', (-20, 0, Z + 22), lines=False)
+    put(disc(1.8, 2.0, 0.3, 20), 'led', (-20, 0, Z + 22.5), lines=False)
+    put(box(44, 0.6, 14), 'label', (-60, -22.2, Z + 2))
+    text(tag, 4.2, (-60, -22.7, Z + 2), 'ink', FRONT)
+    rod(5, 6, 'steel', (-126, 0, Z - 5), 'x', ch=0.6)
+
+
+def crystal_oven_head(tag='SPDC', length=20, body_mat='brass'):
+    put(box(length + 12, 32, 14), body_mat, (0, 0, Z - 11), bevel=1.2)
+    put(box(length + 12, 32, 6), 'steel', (0, 0, Z + 10), bevel=0.8)
+    for x in (-length * 0.4, length * 0.4):
+        for y in (-11, 11):
+            screw((x, y, Z + 12.6), r=2.0)
+    put(box(length, 9, 9), 'glass', (0, 0, Z), bevel=0.4)
+    for s in (-1, 1):
+        put(ring(7.5, 4.8, 3.2, 0.4, 32), 'black', (s * (length / 2 + 6.5), 0, Z), 'x')
+    text(tag, 3.6, (0, -16.2, Z - 11), 'ink', FRONT)
+
+
+def optic_mount_head(optic='glass', mount_mat='black', dial=False, thickness=10, glass_thick=3.4, r_in=12.7, r_out=18.2, extra=None):
+    put(ring(r_out, r_in, thickness, 0.6, 48), mount_mat, (0, 0, Z), 'x')
+    put(box(thickness + 2, 16, 8), 'black', (0, 0, Z - r_out - 2), bevel=0.6)
+    if optic == 'glass':
+        put(disc(r_in - 0.1, glass_thick, 0.25, 40), 'glass', (0, 0, Z), 'x')
+    elif optic == 'coat':
+        put(disc(r_in - 0.1, glass_thick, 0.25, 40), 'coat', (0, 0, Z), 'x')
+    elif optic == 'dark':
+        put(disc(r_in - 0.1, glass_thick, 0.25, 40), 'dark', (0, 0, Z), 'x')
+    elif optic == 'lens':
+        put(lathe([(0, -3.4), (7, -2.8), (12.4, -0.8), (12.4, 0.8), (7, 2.8), (0, 3.4)], n=40), 'glass', (0, 0, Z), 'x')
+    elif optic == 'cylens':
+        put(box(4.5, 24, 24), 'glass', (0, 0, Z), bevel=0.5)
+    elif optic == 'slit':
+        put(disc(r_in - 0.1, 1.8, 0.2, 40), 'dark', (0, 0, Z), 'x')
+        for y in (-2.2, 2.2):
+            put(box(2.4, 0.9, 12), 'label', (0, y, Z), lines=False)
+    elif optic == 'iris':
+        put(ring(r_in, 4.8, 2.6, 0.3, 36), 'dark', (0, 0, Z), 'x')
+        rod(1.8, 12, 'steel', (0, 0, Z + r_out + 4), 'z', ch=0.3)
+    if dial:
+        put(ring(r_out + 2.4, r_out - 0.2, 5.2, 0.4, 48), 'steel', (0, 0, Z), 'x')
+        put(box(4, 3, 11), 'brass', (0, 0, Z + r_out + 5), bevel=0.4)
+        knob((0, r_out + 4, Z), 'y', r=4.2, h=5.5, mat='brass')
+    if extra:
+        extra()
+
+
+def barrel_head(length=54, r_out=18.5, collar_mat='brass', tag='ISO', electrodes=False, arrow=False):
+    put(ring(r_out, 8.2, length, 0.8, 44), 'black', (0, 0, Z), 'x')
+    put(ring(r_out + 1.5, r_out - 0.2, 14, 0.5, 44), collar_mat, (0, 0, Z), 'x')
+    for s in (-1, 1):
+        put(ring(r_out + 0.8, 9.0, 4.2, 0.4, 40), 'steel', (s * (length / 2 - 2.2), 0, Z), 'x')
+    put(box(length * 0.68, 34, 10), 'black', (0, 0, Z - r_out - 1), bevel=0.8)
+    if electrodes:
+        for x in (-12, 12):
+            rod(3.2, 12, 'brass', (x, 0, Z + r_out + 4), 'z', ch=0.4)
+    if arrow:
+        put(box(18, 3.2, 1.4), 'warn', (0, 0, Z + r_out + 1.2))
+    text(tag, 3.4, (0, -r_out - 0.4, Z - 11), 'label', FRONT)
+
+
+def retro_head():
+    put(box(106, 46, 12), 'steel', (10, 0, Z - 26), bevel=0.8)
+    put(box(112, 30, 8), 'black', (10, 0, Z - 36), bevel=0.6)
+    knob((74, 0, Z - 26), 'x', r=6.5, h=14, mat='brass')
+    for s in (-1, 1):
+        put(box(4, 34, 28), 'mirror', (2, s * 12.5, Z), turn=(0, 0, s * PI / 4))
+    put(box(11, 60, 32), 'black', (22, 0, Z), bevel=1.2)
+
+
+def grating_head():
+    put(box(10, 38, 38), 'black', (10, 0, Z), bevel=1.2)
+    put(box(5, 28, 28), 'coat', (2.5, 0, Z), bevel=0.3)
+    for y in (-13, 13):
+        knob((22, y, Z + y), 'x', r=5.2, h=8, mat='steel')
+
+
+def phase_head():
+    put(box(12, 20, 20), 'glass', (0, 0, Z), bevel=0.5)
+    put(box(24, 34, 8), 'black', (0, 0, Z - 14), bevel=0.8)
+    put(ring(8.5, 4.5, 4, 0.4, 32), 'steel', (0, 0, Z + 12))
+    knob((0, 0, Z + 18), 'z', r=6.0, h=8, mat='brass')
+
+
+def displacer_head():
+    put(box(34, 18, 18), 'glass', (0, 0, Z), bevel=0.5)
+    put(box(38, 28, 8), 'black', (0, 0, Z - 13), bevel=0.8)
+    put(box(38, 28, 4), 'steel', (0, 0, Z + 11), bevel=0.5)
+
+
+def slm_head():
+    put(box(10, 42, 34), 'black', (2, 0, Z), bevel=1.2)
+    put(box(2, 30, 22), 'sensor', (-3.2, 0, Z))
+    put(box(14, 44, 6), 'steel', (2, 0, Z - 19), bevel=0.6)
+
+
+def block_head():
+    put(disc(14.5, 22, 0.8, 36), 'black', (11, 0, Z), 'x')
+    for x in (5, 10, 15, 20):
+        put(ring(17.5, 14.0, 2.0, 0.3, 36), 'black', (x, 0, Z), 'x')
+    put(disc(11.5, 3, 0.2, 32), 'dark', (0.5, 0, Z), 'x', lines=False)
+
+
+def collimator_head():
+    put(disc(8.5, 24, 0.6, 36), 'steel', (-13, 0, Z), 'x')
+    put(ring(10.0, 5.5, 4.5, 0.4, 36), 'black', (-1.5, 0, Z), 'x')
+    put(disc(5.4, 1.4, 0.2, 28), 'glass', (0, 0, Z), 'x', lines=False)
+    rod(3.2, 8, 'brass', (-28, 0, Z), 'x', ch=0.4)
+
+
+def fiber_box_head(w=42, d=24, h=16, mat='black', knob_top=False, arrow=False):
+    put(box(w, d, h), mat, (0, 0, Z), bevel=1.2)
+    for sx in (-1, 1):
+        for sy in (-5, 5):
+            rod(2.6, 7, 'brass', (sx * (w / 2 + 3), sy, Z), 'x', ch=0.3)
+    if knob_top:
+        knob((0, 0, Z + h / 2 + 5), 'z', r=5.2, h=7, mat='brass')
+    if arrow:
+        put(box(18, 3, 1.2), 'warn', (0, 0, Z + h / 2 + 0.8))
+
+
+def fpc_head():
+    put(box(112, 22, 6), 'black', (0, 0, Z - 10), bevel=0.8)
+    for x, ang in ((-32, -0.35), (0, 0.0), (32, 0.35)):
+        put(ring(15.5, 12.2, 5.2, 0.5, 36), 'black', (x, 0, Z + 5), turn=(ang, PI / 2, 0))
+        put(ring(13.8, 12.8, 1.6, 0.2, 36), 'brass', (x, 0, Z + 5), turn=(ang, PI / 2, 0), lines=False)
+
+
+def bhd_head():
+    put(box(38, 78, 42), 'black', (20, 0, Z), bevel=2.0)
+    for y in (-25, 25):
+        put(ring(11, 6, 6, 0.5, 36), 'steel', (0, y, Z), 'x')
+        put(disc(5.8, 1.2, 0.2, 28), 'sensor', (1.2, y, Z), 'x')
+    put(box(16, 78.6, 4), 'brass', (22, 0, Z + 14))
+    rod(4.8, 12, 'steel', (44, 0, Z), 'x', ch=0.5)
+
+
 save('prototype-parts.bin', [(n, m, (0, 0, 0)) for n, m in (
     ('laser', laser), ('beam splitter', splitter), ('mirror', mirror),
     ('detector A', lambda: detector('PD A')), ('detector B', lambda: detector('PD B')))])
 
-BEVEL = 2         # the bench can hold dozens of parts
+BEVEL = 1         # compact crisp chamfers across all 47 bench components
 save('models.bin', [
-    ('laser', laser_head, (3.5, 0, Z)),                                  # origin at the aperture
-    ('mirror', mirror_head, (0, 0, Z)),                                  # origin on the mirror face
+    # Sources (7)
+    ('laser', laser_head, (3.5, 0, Z)),
+    ('emitter', lambda: source_head('brass', 'EMITTER', 1, 'brass'), (3.5, 0, Z)),
+    ('sld', lambda: source_head('black', 'SLD', 1, 'steel'), (3.5, 0, Z)),
+    ('spdc', lambda: crystal_oven_head('SPDC', 20, 'brass'), (0, 0, Z)),
+    ('fock', lambda: source_head('blue', 'FOCK', 1, 'brass'), (3.5, 0, Z)),
+    ('entangled', lambda: source_head('blue', 'ENTANGLED', 2, 'brass'), (3.5, 0, Z)),
+    ('shg', lambda: crystal_oven_head('SHG', 16, 'steel'), (0, 0, Z)),
+    # Mirrors & splitters (7)
+    ('mirror', mirror_head, (0, 0, Z)),
+    ('coupler', lambda: optic_mount_head('coat', 'blue', False, 10, 5.0), (0, 0, Z)),
+    ('retro', retro_head, (0, 0, Z)),
     ('bs', lambda: splitter_head((-14.5, -14.5), -PI / 4), (0, 0, Z + 1)),
+    ('pbs', lambda: splitter_head((14.5, -14.5), PI / 4), (0, 0, Z + 1)),
+    ('dichroic', lambda: optic_mount_head('coat', 'black', False, 8, 3.0), (0, 0, Z)),
+    ('grating', grating_head, (0, 0, Z)),
+    # Polarisation (8)
+    ('hwp', lambda: optic_mount_head('glass', 'black', True, 10, 3.2), (0, 0, Z)),
+    ('qwp', lambda: optic_mount_head('coat', 'black', True, 10, 3.2), (0, 0, Z)),
+    ('polarizer', lambda: optic_mount_head('dark', 'black', True, 12, 4.0), (0, 0, Z)),
+    ('pockels', lambda: barrel_head(54, 18.5, 'blue', 'EOM', electrodes=True), (0, 0, Z)),
+    ('faraday', lambda: barrel_head(42, 18.0, 'brass', 'FARADAY'), (0, 0, Z)),
+    ('isolator', lambda: barrel_head(58, 18.5, 'brass', 'ISO-810', arrow=True), (0, 0, Z)),
+    ('birefringent', lambda: optic_mount_head('glass', 'brass', True, 12, 8.0), (0, 0, Z)),
+    ('displacer', displacer_head, (0, 0, Z)),
+    # Lenses & filters (8)
+    ('lens', lambda: optic_mount_head('lens', 'black', False, 9), (0, 0, Z)),
+    ('iris', lambda: optic_mount_head('iris', 'black', False, 7), (0, 0, Z)),
+    ('slit', lambda: optic_mount_head('slit', 'black', False, 7), (0, 0, Z)),
+    ('nd', lambda: optic_mount_head('dark', 'black', False, 8, 3.0), (0, 0, Z)),
+    ('bandpass', lambda: optic_mount_head('coat', 'steel', False, 10, 5.0), (0, 0, Z)),
+    ('phase', phase_head, (0, 0, Z)),
+    ('plate', lambda: optic_mount_head('glass', 'black', False, 10, 6.0), (0, 0, Z)),
+    ('block', block_head, (0, 0, Z)),
+    # Beam modes (6)
+    ('spiral', lambda: optic_mount_head('glass', 'brass', False, 9, 4.0), (0, 0, Z)),
+    ('slm', slm_head, (0, 0, Z)),
+    ('qplate', lambda: optic_mount_head('coat', 'brass', True, 9, 3.4), (0, 0, Z)),
+    ('cylens', lambda: optic_mount_head('cylens', 'black', False, 10), (0, 0, Z)),
+    ('modeconv', lambda: barrel_head(26, 17.5, 'steel', 'PI/2'), (0, 0, Z)),
+    ('modefilter', lambda: optic_mount_head('iris', 'blue', False, 10), (0, 0, Z)),
+    # Fibre optics (5)
+    ('collimator', collimator_head, (0, 0, Z)),
+    ('fbs', lambda: fiber_box_head(42, 24, 16, 'black'), (0, 0, Z)),
+    ('fpc', fpc_head, (0, 0, Z)),
+    ('fatt', lambda: fiber_box_head(32, 18, 14, 'black', knob_top=True), (0, 0, Z)),
+    ('fcirc', lambda: fiber_box_head(42, 24, 16, 'blue', arrow=True), (0, 0, Z)),
+    # Detectors (6)
     ('spad', lambda: detector_head('SPAD', 'SINGLE PHOTON'), (0, 0, Z)),
     ('powermeter', lambda: detector_head('POWER', 'Si PHOTODIODE'), (0, 0, Z)),
+    ('camera', lambda: detector_head('sCMOS', 'IMAGING SENSOR'), (0, 0, Z)),
+    ('spectrometer', lambda: detector_head('SPEC', 'SPECTROMETER'), (0, 0, Z)),
+    ('polarimeter', lambda: detector_head('STOKES', 'POLARIMETER'), (0, 0, Z)),
+    ('bhd', bhd_head, (0, 0, Z)),
+    # Shared pedestal stand
     ('stand', lambda: stand(38), (0, 0, 0)),
 ])
