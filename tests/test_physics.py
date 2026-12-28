@@ -1,8 +1,6 @@
-"""Checks the engine against results known in closed form. Run: python test_physics.py [name ...]"""
+"""Checks the engine against results known in closed form. Run: python -m pytest tests/test_physics.py"""
 import copy
 import math
-import sys
-import time
 
 import numpy as np
 
@@ -294,17 +292,3 @@ def test_bad_input():
             continue
         raise AssertionError("accepted a broken scene")
 
-
-if __name__ == "__main__":
-    names = [n for n in list(globals()) if n.startswith("test_") and (len(sys.argv) < 2 or any(a in n for a in sys.argv[1:]))]
-    failed = 0
-    for n in names:
-        t = time.time()
-        try:
-            globals()[n]()
-            print(f"ok    {n[5:]} ({time.time() - t:.1f} s)", flush=True)
-        except Exception as e:
-            failed += 1
-            print(f"FAIL  {n[5:]}: {type(e).__name__}: {e}", flush=True)
-    print(f"{len(names) - failed} of {len(names)} passed")
-    sys.exit(bool(failed))

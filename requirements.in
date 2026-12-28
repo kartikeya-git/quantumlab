@@ -1,0 +1,17 @@
+# What QuantumLab needs. Lock with:
+#   uv pip compile requirements.in --python-version 3.12 --python-platform windows -o requirements.txt
+numpy==2.5.5
+scipy==1.18.1
+numba==0.68.1
+sympy==1.14.0
+stim==1.16.0
+quimb==1.16.0
+qutip==5.4.0
+deepquantum==4.5.0
+pytest
+spdcalc-py==1.0.1
+diffractio==2.0.0
+poppy==1.2.1
+pyMMF==0.6
+juliacall==0.9.37
+thewalrus==0.22.0

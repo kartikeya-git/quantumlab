@@ -1,0 +1,1587 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantumLab v3 Studio — Refined Hybrid PoC</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<script src="../vendor/katex/katex.min.js" defer></script>
+<script type="importmap">{"imports": {"three": "../vendor/three.module.js"}}</script>
+<style>
+  :root {
+    --bg: #070a0e;
+    --glass: rgba(14, 18, 25, 0.76);
+    --glass-strong: rgba(11, 15, 21, 0.90);
+    --card: rgba(255, 255, 255, 0.035);
+    --card-bg: #10151d;
+    --border: rgba(255, 255, 255, 0.11);
+    --border-hi: rgba(127, 178, 229, 0.52);
+    --ink: #eef3f8;
+    --ink2: #93a1b2;
+    --accent: #7fb2e5;
+    --orange: #f06a38;
+    --beam: #ff3b4e;
+    --ok: #3ddc97;
+    --shadow: 0 14px 40px rgba(0, 0, 0, 0.52);
+    color-scheme: dark;
+    font: 12.5px/1.45 "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  }
+  :root[data-theme="light"] {
+    --bg: #e3e7e1;
+    --glass: rgba(248, 250, 247, 0.84);
+    --glass-strong: rgba(255, 255, 255, 0.94);
+    --card: rgba(20, 28, 36, 0.035);
+    --card-bg: #ffffff;
+    --border: rgba(22, 30, 38, 0.14);
+    --border-hi: rgba(35, 92, 150, 0.5);
+    --ink: #161b21;
+    --ink2: #54606d;
+    --accent: #235c96;
+    --orange: #d94e1f;
+    --beam: #dc2638;
+    --ok: #148457;
+    --shadow: 0 12px 32px rgba(20, 28, 36, 0.14);
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); user-select: none; }
+
+  /* Full-bleed viewport: 3D HDR Optical Bench OR Live Anatomy Isometric Schematic */
+  #stage3d, #stage-iso { position: fixed; inset: 0; }
+  #stage3d canvas { display: block; width: 100%; height: 100%; outline: none; }
+  #stage-iso { display: none; align-items: center; justify-content: center; padding: 72px 395px 86px 76px; background: var(--bg); }
+  body.iso-view #stage3d { display: none; }
+  body.iso-view #stage-iso { display: flex; }
+  body.iso-view .oled, body.iso-view #inworld-bar, body.iso-view #inworld-cutaway, body.iso-view #tether-svg { display: none !important; }
+  #iso-svg { width: 100%; max-width: 820px; height: auto; filter: drop-shadow(0 18px 36px rgba(0,0,0,0.35)); }
+
+  /* Translucent glass HUD panels */
+  .hud {
+    position: fixed; z-index: 15;
+    background: var(--glass);
+    backdrop-filter: blur(20px) saturate(145%);
+    -webkit-backdrop-filter: blur(20px) saturate(145%);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .24s ease;
+  }
+  body.zen .hud-hide { opacity: 0; pointer-events: none; }
+  body.zen .top-bar { transform: translate(-50%, -84px); }
+  body.zen .left-dock { transform: translate(-110px, -50%); }
+  body.zen .mission-card { transform: translateX(-360px); }
+  body.zen .inspector { transform: translateX(430px); }
+  body.zen .bottom-dock { transform: translate(-50%, 140px); }
+
+  /* Top Floating Capsule */
+  .top-bar {
+    top: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px;
+    padding: 5px 10px 5px 13px; border-radius: 999px;
+    max-width: calc(100vw - 24px); white-space: nowrap;
+  }
+  .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; letter-spacing: -0.01em; padding-right: 8px; border-right: 1px solid var(--border); }
+  .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  .seg { display: inline-flex; background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 2px; gap: 2px; }
+  .seg button, .pill-btn {
+    border: 0; background: transparent; color: var(--ink2); padding: 4px 10px; border-radius: 999px;
+    font: inherit; font-size: 11.5px; font-weight: 550; cursor: pointer; transition: background .14s ease, color .14s ease;
+  }
+  .seg button:hover, .pill-btn:hover { color: var(--ink); background: rgba(128,145,165,0.14); }
+  .seg button[aria-pressed="true"] { background: rgba(127, 178, 229, 0.24); color: var(--ink); box-shadow: inset 0 0 0 1px var(--border-hi); }
+  :root[data-theme="light"] .seg button[aria-pressed="true"] { background: #ffffff; color: #161b21; box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
+  .pill-btn { border: 1px solid var(--border); background: var(--card); }
+  .pill-btn.active { border-color: var(--ok); color: var(--ok); background: rgba(61,220,151,0.13); }
+  .pill-btn.orange { border-color: var(--orange); color: var(--orange); background: rgba(240,106,56,0.12); }
+  .solver-chip { font-size: 11px; color: var(--ink2); font-variant-numeric: tabular-nums; padding-left: 8px; border-left: 1px solid var(--border); font-family: Consolas, monospace; }
+
+  #zen-exit { position: fixed; top: 12px; right: 14px; z-index: 40; display: none; }
+  body.zen #zen-exit { display: block; }
+
+  /* Floating Guided Lab Challenge Card (Top-Left, Collapsible) */
+  .mission-card {
+    top: 66px; left: 14px; width: 274px; border-radius: 14px; padding: 11px 13px;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .mission-card.collapsed .m-body { display: none; }
+  .m-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .m-badge { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--orange); display: flex; align-items: center; gap: 6px; }
+  .m-badge i { width: 6px; height: 6px; border-radius: 50%; background: var(--orange); display: inline-block; }
+  .m-card-btn { border: 0; background: none; color: var(--ink2); cursor: pointer; font: inherit; font-size: 11px; padding: 2px 5px; border-radius: 5px; }
+  .m-card-btn:hover { background: var(--card); color: var(--ink); }
+  .m-title { font-size: 13px; font-weight: 650; }
+  .m-desc { font-size: 11.5px; color: var(--ink2); line-height: 1.4; }
+  .m-prog { height: 5px; border-radius: 99px; background: rgba(128,145,165,0.18); overflow: hidden; margin-top: 2px; }
+  .m-prog-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--orange), var(--ok)); transition: width .2s ease; }
+  .m-foot { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .m-done { color: var(--ok); font-weight: 650; }
+
+  /* Left Floating Tool Rail */
+  .left-dock {
+    left: 14px; top: 54%; transform: translateY(-50%);
+    display: flex; flex-direction: column; gap: 5px; padding: 7px; border-radius: 15px;
+  }
+  .tool-btn {
+    width: 38px; height: 38px; border-radius: 10px; border: 1px solid transparent;
+    background: transparent; color: var(--ink2); cursor: pointer; display: grid; place-items: center;
+    position: relative; transition: all .14s ease; font-size: 15px;
+  }
+  .tool-btn:hover { color: var(--ink); background: rgba(128,145,165,0.14); border-color: var(--border); }
+  .tool-btn.on { color: var(--ink); background: rgba(127,178,229,0.22); border-color: var(--border-hi); }
+  .tool-btn::after {
+    content: attr(data-tip); position: absolute; left: 48px; white-space: nowrap;
+    background: var(--glass-strong); border: 1px solid var(--border); color: var(--ink);
+    padding: 4px 9px; border-radius: 6px; font-size: 11px; opacity: 0; pointer-events: none;
+    transform: translateX(-4px); transition: all .14s ease; box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+  }
+  .tool-btn:hover::after { opacity: 1; transform: translateX(0); }
+  .dock-sep { height: 1px; background: var(--border); margin: 2px 4px; }
+
+  /* Floating Right Inspector (Uniting Direction A & B) */
+  .inspector {
+    right: 14px; top: 66px; bottom: 14px; width: 386px;
+    border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .insp-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 12px 15px 9px; border-bottom: 1px solid var(--border);
+  }
+  .insp-title { font-size: 14.5px; font-weight: 650; }
+  .insp-sub { font-size: 11px; color: var(--ink2); }
+  .insp-tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); background: var(--card); }
+  .insp-tabs button {
+    flex: 1; background: none; border: 0; border-bottom: 2px solid transparent;
+    color: var(--ink2); padding: 9px 4px; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    white-space: nowrap;
+  }
+  .insp-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--orange); }
+  .insp-body { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 11px; }
+
+  .card-sub {
+    background: var(--card); border: 1px solid var(--border); border-radius: 11px; padding: 11px 12px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .card-sub h4 { margin: 0; font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink2); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card-sub h4 code { font-family: Consolas, monospace; color: var(--orange); font-size: 10.5px; white-space: nowrap; flex: none; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr 0.85fr; gap: 7px; }
+  .kpi {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 9px;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi span { display: block; font-size: 10px; color: var(--ink2); text-transform: uppercase; letter-spacing: 0.05em; }
+  .kpi strong { font-size: 15.5px; font-weight: 650; font-family: Consolas, monospace; }
+  .kpi.d1 strong { color: #ff5c6c; }
+  .kpi.d2 strong { color: var(--accent); }
+  .kpi.vis strong { color: var(--ok); }
+
+  .slider-row { display: flex; flex-direction: column; gap: 4px; }
+  .slider-top { display: flex; justify-content: space-between; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .slider-top b { font-weight: 600; font-family: Consolas, monospace; }
+  input[type=range].lab-range {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 99px;
+    background: rgba(128,145,165,0.28); outline: none; cursor: pointer;
+  }
+  input[type=range].lab-range::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--card-bg); border: 2px solid var(--accent); box-shadow: 0 0 8px rgba(127,178,229,0.55);
+  }
+
+  /* Tactile Vernier Micrometer Phase Drum (from Direction B) */
+  .drum-track {
+    position: relative; height: 46px; border-radius: 8px; border: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(0,0,0,0.34), rgba(255,255,255,0.04) 48%, rgba(0,0,0,0.38));
+    overflow: hidden; cursor: ew-resize;
+  }
+  :root[data-theme="light"] .drum-track {
+    background: linear-gradient(180deg, #dce1dc, #ffffff 48%, #d2d8d1);
+  }
+  .drum-center { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--orange); z-index: 3; }
+  .drum-svg { width: 100%; height: 100%; display: block; }
+
+  /* Homodyne Quadrature Squeezing Dial (from Direction B) */
+  .quad-row { display: grid; grid-template-columns: 118px 1fr; gap: 10px; align-items: center; }
+  .quad-dial { width: 118px; height: 118px; cursor: grab; display: block; }
+  .quad-dial:active { cursor: grabbing; }
+  .stat-list { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .stat-item { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border); padding-bottom: 3px; }
+  .stat-item b { font-family: Consolas, monospace; }
+
+  /* Derivation KaTeX Boxes (from Direction B) */
+  .eq-box {
+    background: var(--card-bg); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px;
+    overflow-x: auto; font-size: 12.5px;
+  }
+  .eq-box.hi { border-left: 3px solid var(--orange); }
+  .eq-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink2); margin-bottom: 4px; }
+
+  /* Visual BNC Node Patch-Bay (from Direction B) */
+  .patch-canvas {
+    position: relative; height: 326px; border-radius: 10px; border: 1px solid var(--border);
+    background: radial-gradient(circle, rgba(128,145,165,0.22) 1px, transparent 1px) 0 0 / 16px 16px, var(--card-bg);
+    overflow: hidden;
+  }
+  .patch-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .p-node {
+    position: absolute; width: 112px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--glass-strong); box-shadow: 0 6px 16px rgba(0,0,0,0.28); cursor: move; font-size: 11px;
+  }
+  .p-node-h { padding: 4px 8px; border-bottom: 1px solid var(--border); font-weight: 650; display: flex; justify-content: space-between; align-items: center; }
+  .p-node-b { padding: 5px 8px; color: var(--ink2); font-variant-numeric: tabular-nums; font-family: Consolas, monospace; font-size: 10.5px; }
+  .bnc { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--orange); background: var(--card-bg); display: inline-block; }
+
+  .anatomy-frame { width: 100%; height: 372px; border: 1px solid var(--border); border-radius: 11px; background: #0c0e11; overflow: hidden; }
+
+  /* Bottom Floating Derivation Strip + Wavepacket Dock */
+  .bottom-dock {
+    bottom: 14px; left: calc(50% - 196px); transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px;
+    padding: 7px 11px; border-radius: 15px; width: min(820px, calc(100vw - 425px));
+  }
+  .strip-nav { display: flex; gap: 3px; flex: none; }
+  .strip-nav button {
+    width: 26px; height: 28px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--card); color: var(--ink); cursor: pointer; font-size: 11px;
+  }
+  .steps-row { flex: 1; display: flex; gap: 4px; overflow-x: auto; min-width: 0; }
+  .step-pill {
+    flex: 1; min-width: 68px; padding: 4px 7px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--card); color: var(--ink2); cursor: pointer; text-align: left; font: inherit;
+    display: flex; flex-direction: column; transition: border-color .14s ease, background .14s ease;
+  }
+  .step-pill:hover { border-color: var(--ink2); color: var(--ink); }
+  .step-pill.on { border-color: var(--orange); background: rgba(240,106,56,0.16); color: var(--ink); }
+  .step-pill span { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.72; }
+  .step-pill b { font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .wave-mini { display: flex; align-items: center; gap: 7px; border-left: 1px solid var(--border); padding-left: 10px; flex: none; }
+  .play-btn {
+    border: 1px solid rgba(255,69,88,0.48); background: rgba(255,69,88,0.15); color: var(--ink);
+    border-radius: 9px; padding: 5px 10px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  }
+  .play-btn:hover { background: rgba(255,69,88,0.28); }
+
+  /* Diegetic OLED Detector Tags floating over 3D SPADs */
+  .oled {
+    position: fixed; z-index: 6; pointer-events: none;
+    background: rgba(7, 11, 16, 0.86); border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 8px; padding: 5px 9px; min-width: 98px; color: #f1f5f9;
+    box-shadow: 0 8px 22px rgba(0,0,0,0.48); font-variant-numeric: tabular-nums;
+    transform: translate(-50%, -118%);
+  }
+  .oled .o-head { font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; display: flex; justify-content: space-between; gap: 8px; }
+  .oled .o-val { font-size: 14px; font-weight: 650; font-family: Consolas, monospace; }
+  .oled .o-bar { margin-top: 3px; height: 3px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; }
+  .oled .o-bar i { display: block; height: 100%; background: var(--beam); box-shadow: 0 0 8px var(--beam); }
+
+  /* 3D Hover Tooltip */
+  #hover-tip {
+    position: fixed; z-index: 30; pointer-events: none; display: none;
+    background: var(--glass-strong); border: 1px solid var(--border); border-radius: 8px;
+    padding: 5px 9px; font-size: 11px; box-shadow: 0 8px 22px rgba(0,0,0,0.4);
+  }
+  #hover-tip b { display: block; font-size: 12px; }
+  #hover-tip span { color: var(--ink2); }
+
+  /* In-World Floating Action Chip above the selected 3D Optic */
+  #inworld-bar {
+    position: fixed; z-index: 18; display: none; align-items: center; gap: 5px;
+    padding: 4px 6px 4px 10px; border-radius: 999px; transform: translate(-50%, -145%);
+    white-space: nowrap;
+  }
+  #inworld-bar strong { font-size: 11.5px; margin-right: 4px; }
+  #inworld-bar button {
+    border: 1px solid var(--border); background: var(--card); color: var(--ink);
+    border-radius: 999px; padding: 3px 8px; font: inherit; font-size: 11px; font-weight: 550; cursor: pointer;
+  }
+  #inworld-bar button.primary { border-color: var(--orange); background: rgba(240,106,56,0.2); color: var(--ink); }
+  #inworld-bar button:hover { border-color: var(--accent); }
+
+  /* In-World Tethered Anatomy Cutaway Popover (On-Table Selectable Element!) */
+  #tether-svg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 17; pointer-events: none; display: none; }
+  #inworld-cutaway {
+    position: fixed; z-index: 25; display: none; width: 356px; border-radius: 14px; overflow: hidden;
+    flex-direction: column;
+  }
+  .iw-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 11px; border-bottom: 1px solid var(--border); background: var(--card);
+  }
+  .iw-head-title { font-size: 11.5px; font-weight: 650; display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .iw-head-title i { width: 7px; height: 7px; border-radius: 50%; background: var(--orange); display: inline-block; flex: none; }
+  .iw-head button {
+    border: 1px solid var(--border); background: transparent; color: var(--ink2);
+    border-radius: 6px; padding: 2px 7px; font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; flex: none;
+  }
+  .iw-head button:hover { color: var(--ink); border-color: var(--ink2); }
+  #inworld-cutaway iframe { width: 100%; height: 342px; border: 0; display: block; background: #0c0e11; }
+
+  /* Radial Action Wheel (Right-Click or Space) */
+  #radial {
+    position: fixed; z-index: 45; width: 214px; height: 214px; margin: -107px 0 0 -107px;
+    pointer-events: none; opacity: 0; transform: scale(0.86); transition: opacity .15s ease, transform .15s cubic-bezier(.22,1,.36,1);
+  }
+  #radial.open { pointer-events: auto; opacity: 1; transform: scale(1); }
+  .rad-ring {
+    position: absolute; inset: 42px; border-radius: 50%;
+    background: var(--glass-strong); backdrop-filter: blur(14px);
+    border: 1px solid var(--border-hi); display: grid; place-items: center;
+    font-size: 11px; color: var(--ink2); text-align: center; padding: 8px;
+  }
+  .rad-item {
+    position: absolute; left: 50%; top: 50%; width: 92px; margin: -15px 0 0 -46px;
+    padding: 5px 8px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--glass-strong); color: var(--ink); font: inherit; font-size: 11px; font-weight: 600;
+    cursor: pointer; text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,0.42);
+  }
+  .rad-item:hover { background: rgba(127,178,229,0.28); border-color: var(--accent); }
+
+  kbd { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font-size: 10px; font-family: Consolas, monospace; }
+
+  @media (max-width: 1120px) {
+    .mission-card { display: none; }
+    .inspector { width: 320px; }
+    .bottom-dock { left: calc(50% - 165px); width: calc(100vw - 360px); }
+  }
+</style>
+</head>
+<body>
+<div id="stage3d"></div>
+
+<!-- Live Anatomy-Style Isometric Schematic View (toggled via top bar 3D | Iso) -->
+<div id="stage-iso">
+  <svg id="iso-svg" viewBox="0 0 800 470" aria-label="Live Anatomy isometric schematic of the Mach–Zehnder bench"></svg>
+</div>
+
+<!-- Live Tether Line connecting In-World Anatomy Cutaway to its 3D Optic -->
+<svg id="tether-svg">
+  <line id="tether-line" x1="0" y1="0" x2="0" y2="0" stroke="#f06a38" stroke-width="1.6" stroke-dasharray="4 3"/>
+  <circle id="tether-dot" cx="0" cy="0" r="4.5" fill="#f06a38" stroke="#fff" stroke-width="1.5"/>
+</svg>
+
+<!-- Diegetic OLED Detector Readouts -->
+<div class="oled" id="oled-d1">
+  <div class="o-head"><span>SPAD D1</span><span id="oled-d1-pct">100%</span></div>
+  <div class="o-val" id="oled-d1-rate">2.16 M/s</div>
+  <div class="o-bar"><i id="oled-d1-bar" style="width:100%"></i></div>
+</div>
+<div class="oled" id="oled-d2">
+  <div class="o-head"><span>SPAD D2</span><span id="oled-d2-pct">0%</span></div>
+  <div class="o-val" id="oled-d2-rate">100 /s</div>
+  <div class="o-bar"><i id="oled-d2-bar" style="width:2%; background:#7fb2e5; box-shadow:0 0 8px #7fb2e5"></i></div>
+</div>
+
+<!-- 3D Hover Tooltip -->
+<div id="hover-tip"><b id="ht-name">Optical Isolator</b><span id="ht-sub">Click to select · Double-click for Cutaway</span></div>
+
+<!-- In-World Contextual Pill directly above the Selected 3D Optic -->
+<div class="hud" id="inworld-bar">
+  <strong id="iwb-name">Optical Isolator</strong>
+  <button class="primary" id="iwb-cutaway">❖ Explode Cutaway</button>
+  <button id="iwb-wheel">◎ Wheel</button>
+  <button id="iwb-close" title="Deselect">✕</button>
+</div>
+
+<!-- In-World Floating Anatomy Cutaway Popover (Anchored to Selected 3D Optic!) -->
+<div class="hud" id="inworld-cutaway">
+  <div class="iw-head">
+    <div class="iw-head-title"><i></i><span id="iw-title">ISO-810 · In-World Anatomy Cutaway</span></div>
+    <div style="display:flex; gap:5px;">
+      <button id="iw-dock" title="Move to Inspector sidebar">Dock →</button>
+      <button id="iw-close" title="Close cutaway">✕</button>
+    </div>
+  </div>
+  <iframe id="iw-iframe" src="anatomy-isolator.html?embed=1" title="In-world Anatomy Optical Isolator Cutaway"></iframe>
+</div>
+
+<!-- Top Floating Glass Capsule -->
+<header class="hud hud-hide top-bar">
+  <div class="brand"><span class="dot-live"></span> QuantumLab <span style="font-weight:400; color:var(--ink2); font-size:11px;">v3 Studio</span></div>
+  <div class="seg" role="group" aria-label="Stage view">
+    <button id="v-3d" aria-pressed="true">3D Table</button>
+    <button id="v-iso" aria-pressed="false">Anatomy Iso</button>
+  </div>
+  <div class="seg" role="group" aria-label="Physics mode">
+    <button id="m-real" aria-pressed="true">Real</button>
+    <button id="m-ideal" aria-pressed="false">Ideal</button>
+    <button id="m-theory" aria-pressed="false">Theory</button>
+  </div>
+  <button class="pill-btn orange" id="btn-waves" title="Toggle 3D Electric-Field Phase Waves">E-Field: On</button>
+  <button class="pill-btn" id="btn-audio" title="Synthesize SPAD photon clicks & mechanical detents">Audio: Off</button>
+  <button class="pill-btn" id="btn-theme" title="Switch Dark Room / Studio Paper">Paper</button>
+  <button class="pill-btn" id="btn-zen" title="Press Tab for full-screen Zen Lab">Zen</button>
+  <div class="solver-chip" id="solver-status">Connecting…</div>
+</header>
+
+<button class="hud pill-btn" id="zen-exit">Exit Zen (<kbd>Tab</kbd>)</button>
+
+<!-- Guided Lab Challenge Card (Collapsible) -->
+<section class="hud hud-hide mission-card" id="mission-card" aria-label="Guided Lab Challenge">
+  <div class="m-head">
+    <span class="m-badge"><i></i> Lab Challenge <span id="m-idx">1 / 3</span></span>
+    <button class="m-card-btn" id="m-toggle">Hide</button>
+  </div>
+  <div class="m-body">
+    <div class="m-title" id="m-title">Dark Port Nulling</div>
+    <div class="m-desc" id="m-desc">Drag the Micrometer Phase Drum to route &gt; 98% of photons into Detector 2 (φ ≈ 180°).</div>
+    <div class="m-prog"><div class="m-prog-fill" id="m-fill" style="width:0%"></div></div>
+    <div class="m-foot" style="margin-top:6px;">
+      <span id="m-stat">D2 share: 0.0% / 98%</span>
+      <button class="m-card-btn" id="m-next">Skip →</button>
+    </div>
+  </div>
+</section>
+
+<!-- Left Floating Tool Rail -->
+<nav class="hud hud-hide left-dock" aria-label="Optical bench tools">
+  <button class="tool-btn on" data-tip="Select & Orbit (Click any optic)" id="t-select">✦</button>
+  <button class="tool-btn" data-tip="In-World Anatomy Cutaway on Table" id="t-inworld">❖</button>
+  <button class="tool-btn" data-tip="Radial Action Wheel (Right-click / Space)" id="t-radial">◎</button>
+  <div class="dock-sep"></div>
+  <button class="tool-btn" data-tip="Fire Dual-Arm Wavepacket (P)" id="t-pulse">〰</button>
+  <button class="tool-btn" data-tip="Reset Camera Framing (F)" id="t-fit">⌖</button>
+  <button class="tool-btn" data-tip="All Mock-ups & Current App" onclick="location.href='index.html'">⊞</button>
+</nav>
+
+<!-- Floating Right Inspector (Uniting Controls, KaTeX Derivation, BNC Patch-Bay, and Anatomy) -->
+<aside class="hud hud-hide inspector" aria-label="Inspector">
+  <div class="insp-head">
+    <div>
+      <div class="insp-title" id="insp-title">Mach–Zehnder + Isolator</div>
+      <div class="insp-sub" id="insp-sub">Live Python engine · Click any 3D part to inspect</div>
+    </div>
+  </div>
+  <div class="insp-tabs" role="tablist">
+    <button id="tab-ctrl" aria-selected="true">Controls</button>
+    <button id="tab-deriv" aria-selected="false">Derivation</button>
+    <button id="tab-patch" aria-selected="false">Patch-Bay</button>
+    <button id="tab-anat" aria-selected="false">Anatomy</button>
+  </div>
+
+  <!-- Tab 1: Controls, Tactile Micrometer Drum, Live Fringe & Homodyne Dial -->
+  <div class="insp-body" id="pane-ctrl">
+    <div class="kpis">
+      <div class="kpi d1"><span>SPAD D1</span><strong id="kpi-d1">—</strong></div>
+      <div class="kpi d2"><span>SPAD D2</span><strong id="kpi-d2">—</strong></div>
+      <div class="kpi vis"><span>Vis.</span><strong id="kpi-vis">99.9%</strong></div>
+    </div>
+
+    <div class="card-sub">
+      <h4>Micrometer Phase Drum <code id="drum-read">φ = 0.0°</code></h4>
+      <div class="drum-track" id="drum-track" title="Drag left/right or scroll mouse wheel">
+        <div class="drum-center"></div>
+        <svg class="drum-svg" id="drum-svg" viewBox="0 0 340 46"></svg>
+      </div>
+      <div class="slider-row">
+        <div class="slider-top"><span>BS 2 Reflectivity R</span><b id="val-r">50%</b></div>
+        <input type="range" class="lab-range" id="sl-r" min="10" max="90" step="1" value="50">
+      </div>
+      <div class="slider-row">
+        <div class="slider-top"><span>Laser Wavelength λ</span><b id="val-nm">810 nm</b></div>
+        <input type="range" class="lab-range" id="sl-nm" min="700" max="900" step="5" value="810">
+      </div>
+    </div>
+
+    <div class="card-sub">
+      <h4>Live Interference Fringe · P(D1) vs φ <code>LIVE PYTHON</code></h4>
+      <svg id="fringe-svg" viewBox="0 0 330 74" style="width:100%; height:74px; display:block;">
+        <defs>
+          <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#ff3b4e" stop-opacity="0.32"/>
+            <stop offset="100%" stop-color="#ff3b4e" stop-opacity="0.0"/>
+          </linearGradient>
+        </defs>
+        <line x1="0" y1="64" x2="330" y2="64" stroke="rgba(128,145,165,0.22)"/>
+        <path id="fringe-area" fill="url(#g1)"/>
+        <path id="fringe-d1" fill="none" stroke="#ff4558" stroke-width="2"/>
+        <path id="fringe-d2" fill="none" stroke="#7fb2e5" stroke-width="1.4" stroke-dasharray="4 3"/>
+        <line id="fringe-now" x1="0" y1="4" x2="0" y2="68" stroke="currentColor" stroke-width="1.2" opacity="0.8"/>
+        <circle id="fringe-dot" cx="0" cy="10" r="4" fill="#fff" stroke="#ff4558" stroke-width="2"/>
+      </svg>
+    </div>
+
+    <div class="card-sub">
+      <h4>Homodyne Quadrature Dial <code id="quad-db">-6.0 dB</code></h4>
+      <div class="quad-row">
+        <svg class="quad-dial" id="quad-svg" viewBox="0 0 150 150"></svg>
+        <div class="stat-list">
+          <div class="stat-item"><span>LO Phase θ</span><b id="q-theta">0°</b></div>
+          <div class="stat-item"><span>Squeezing r</span><b>0.69</b></div>
+          <div class="stat-item"><span>Var(X_θ)</span><b id="q-var">0.25</b></div>
+          <div class="stat-item"><span>vs Shot Noise</span><b id="q-sn" style="color:var(--ok)">-6.0 dB</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 2: Live Synced KaTeX Derivation (from Direction B) -->
+  <div class="insp-body" id="pane-deriv" style="display:none;">
+    <div class="card-sub">
+      <h4><span id="eq-step-name">Step 3 · Phase Shifter</span><code id="eq-mode-tag">REAL · SYNCED</code></h4>
+      <div class="eq-box">
+        <div class="eq-label">Operator transformation</div>
+        <div id="katex-op"></div>
+      </div>
+      <div class="eq-box hi">
+        <div class="eq-label">State after this step</div>
+        <div id="katex-state"></div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-variant-numeric:tabular-nums;">
+        <div class="eq-box" style="padding:7px 10px;">
+          <div class="eq-label">Theory P(D₁)</div>
+          <strong id="th-p1" style="font-size:16px; color:#ff5c6c;">100.0%</strong>
+        </div>
+        <div class="eq-box" style="padding:7px 10px;">
+          <div class="eq-label">Theory P(D₂)</div>
+          <strong id="th-p2" style="font-size:16px; color:var(--accent);">0.0%</strong>
+        </div>
+      </div>
+      <div style="font-size:11.5px; color:var(--ink2);">
+        Click any step in the bottom <strong>Derivation Strip</strong> (or press <kbd>←</kbd>/<kbd>→</kbd>) to highlight that optic on the 3D table and inspect its exact state.
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 3: Draggable Visual BNC Node Patch-Bay (from Direction B) -->
+  <div class="insp-body" id="pane-patch" style="display:none;">
+    <div class="card-sub">
+      <h4>Visual Post-Processing Patch-Bay <code>DRAG NODES</code></h4>
+      <div class="patch-canvas" id="patch-canvas">
+        <svg class="patch-svg" id="patch-svg"></svg>
+        <div class="p-node" id="pn-d1" style="left:10px; top:20px;">
+          <div class="p-node-h"><span>SPAD 1</span><span class="bnc"></span></div>
+          <div class="p-node-b" id="pn-d1-v">2.16 M/s</div>
+        </div>
+        <div class="p-node" id="pn-d2" style="left:10px; top:142px;">
+          <div class="p-node-h"><span>SPAD 2</span><span class="bnc"></span></div>
+          <div class="p-node-b" id="pn-d2-v">100 /s</div>
+        </div>
+        <div class="p-node" id="pn-del" style="left:134px; top:142px;">
+          <div class="p-node-h"><span>Delay</span><span class="bnc"></span></div>
+          <div class="p-node-b" id="pn-del-v">+24.2 ns</div>
+        </div>
+        <div class="p-node" id="pn-coinc" style="left:148px; top:38px;">
+          <div class="p-node-h"><span>Coincidence</span><span class="bnc"></span></div>
+          <div class="p-node-b" id="pn-coinc-v">τ = 2.0 ns</div>
+        </div>
+        <div class="p-node" id="pn-out" style="left:212px; top:232px;">
+          <div class="p-node-h"><span>CHSH / g²</span><span class="bnc" style="border-color:var(--ok)"></span></div>
+          <div class="p-node-b" id="pn-out-v">g²(0) = 0.04</div>
+        </div>
+      </div>
+      <div class="slider-row">
+        <div class="slider-top"><span>Coincidence Window τ</span><b id="val-win">2.0 ns</b></div>
+        <input type="range" class="lab-range" id="sl-win" min="0.5" max="10" step="0.5" value="2">
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 4: Sidebar Anatomy Cutaway + Pin to Table -->
+  <div class="insp-body" id="pane-anat" style="display:none; padding:11px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+      <span style="font-size:11.5px; color:var(--ink2);"><strong style="color:var(--ink)">ISO-810</strong> · Live audited Anatomy cutaway</span>
+      <button class="pill-btn orange" id="btn-pin-table">Pin to Table ↗</button>
+    </div>
+    <iframe class="anatomy-frame" id="side-anat-iframe" src="anatomy-isolator.html?embed=1" title="Sidebar Anatomy Isolator Cutaway"></iframe>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <button class="pill-btn" id="sync-exp">Toggle Explode</button>
+      <button class="pill-btn" id="sync-dir">Flip Forward / Backward</button>
+      <a class="pill-btn" href="anatomy-isolator.html" target="_blank" style="text-decoration:none;">Full Card ↗</a>
+    </div>
+  </div>
+</aside>
+
+<!-- Floating Bottom Synchronized Derivation Strip + Wavepacket Control -->
+<section class="hud hud-hide bottom-dock" aria-label="Derivation Strip and Wavepacket Playback">
+  <div class="strip-nav">
+    <button id="st-prev" title="Previous step (Left arrow)">◀</button>
+    <button id="st-play" title="Step through automatically">▶</button>
+    <button id="st-next" title="Next step (Right arrow)">▶|</button>
+  </div>
+  <div class="steps-row" id="steps-row"></div>
+  <div class="wave-mini">
+    <button class="play-btn" id="btn-wave" title="Play dual-arm quantum wavepacket (P)">▶ Pulse</button>
+    <span id="wave-read" style="font-size:10.5px; color:var(--ink2); font-family:Consolas,monospace; min-width:52px;">CW</span>
+  </div>
+</section>
+
+<!-- Radial Action Wheel (Right-Click or Space) -->
+<div id="radial" role="menu" aria-label="Quick optical actions">
+  <div class="rad-ring" id="rad-center">Optical Bench<br>Quick Wheel</div>
+  <button class="rad-item" data-act="phi90" style="transform:translate(0,-82px)">φ + 90°</button>
+  <button class="rad-item" data-act="inworld" style="transform:translate(78px,-38px)">Table Cutaway</button>
+  <button class="rad-item" data-act="waves" style="transform:translate(78px,38px)">E-Field Waves</button>
+  <button class="rad-item" data-act="pulse" style="transform:translate(0,82px)">Fire Pulse</button>
+  <button class="rad-item" data-act="patch" style="transform:translate(-78px,38px)">Patch-Bay</button>
+  <button class="rad-item" data-act="zen" style="transform:translate(-78px,-38px)">Zen Mode</button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from '../vendor/OrbitControls.js';
+import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
+import { Glow } from '../glow.js';
+import { M, loadModels, tableTop, texture } from '../models.js';
+import { beamColor } from '../view3d.js';
+
+const $ = id => document.getElementById(id);
+const D2R = Math.PI / 180;
+
+// ---- State
+let state = {
+  theme: 'dark',
+  viewMode: '3d', // '3d' | 'iso'
+  mode: 'real',   // 'real' | 'ideal' | 'theory'
+  phi: 0,
+  R: 0.5,
+  nm: 810,
+  wavesOn: true,
+  d1: 2160000,
+  d2: 100,
+  d1Share: 1,
+  d2Share: 0,
+  stepIdx: 3,
+  selectedId: null,
+  inWorldOpen: false,
+  inWorldTargetId: 'iso',
+  quadTheta: 0,
+  missionIdx: 0,
+  missionsDone: [false, false, false],
+};
+
+// ---- Web Audio Synthesizer (SPAD ticks + detents + harmonic mission chime)
+let audioCtx = null, audioOn = false, clickTimer = 0;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playDetent(pitch = 680) {
+  if (!audioOn || !audioCtx) return;
+  const t = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(pitch, t); o.frequency.exponentialRampToValueAtTime(150, t + 0.024);
+  g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.026);
+  o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.03);
+}
+function playSpadTick(bright = true) {
+  if (!audioOn || !audioCtx) return;
+  const t = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(bright ? 1900 + Math.random() * 260 : 1240 + Math.random() * 180, t);
+  g.gain.setValueAtTime(0.024, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.008);
+  o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.01);
+}
+function playChime() {
+  if (!audioOn || !audioCtx) return;
+  [523.25, 659.25, 783.99].forEach((f, i) => {
+    const t = audioCtx.currentTime + i * 0.07, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.04, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.38);
+  });
+}
+
+// ---- Three.js Full-Bleed Studio Scene
+const host = $('stage3d');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+host.append(renderer.domElement);
+
+const glow = new Glow(renderer);
+const scene3 = new THREE.Scene();
+scene3.background = new THREE.Color('#070a0e');
+scene3.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene3.environmentIntensity = 0.58;
+
+const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 5, 10000);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.maxPolarAngle = Math.PI * 0.485;
+controls.minDistance = 140; controls.maxDistance = 2400; controls.enableDamping = true; controls.dampingFactor = 0.07;
+
+const sun = new THREE.DirectionalLight('#fff3e2', 1.9);
+sun.position.set(-420, -640, 1250); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.8; sun.shadow.radius = 4;
+Object.assign(sun.shadow.camera, { left: -760, right: 760, top: 560, bottom: -560, near: 100, far: 3000 });
+const rim = new THREE.DirectionalLight('#8bb8ff', 0.6);
+rim.position.set(760, 820, 480);
+scene3.add(sun, rim);
+
+// Optical Breadboard + Brushed Aluminum Edge Trim
+const tableMesh = tableTop(1400, 900);
+const slab = new THREE.Mesh(new THREE.BoxGeometry(1400, 900, 48), new THREE.MeshStandardMaterial({ color: '#161b21', metalness: 0.68, roughness: 0.44 }));
+slab.position.z = -24.5;
+const trim = new THREE.Mesh(new THREE.BoxGeometry(1406, 906, 5), new THREE.MeshStandardMaterial({ color: '#6b7784', metalness: 0.9, roughness: 0.3 }));
+trim.position.z = -2.6;
+scene3.add(tableMesh, slab, trim);
+
+// Soft grounded contact shadow texture beneath stands
+const aoTex = texture(128, 128, g => {
+  const rad = g.createRadialGradient(64, 64, 10, 64, 64, 60);
+  rad.addColorStop(0, 'rgba(0,0,0,0.68)');
+  rad.addColorStop(0.55, 'rgba(0,0,0,0.28)');
+  rad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = rad; g.fillRect(0, 0, 128, 128);
+});
+// Soft radial optical hit-flare sprite texture
+const flareTex = texture(128, 128, g => {
+  const rad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  rad.addColorStop(0, 'rgba(255,255,255,1)');
+  rad.addColorStop(0.22, 'rgba(255,190,190,0.85)');
+  rad.addColorStop(0.55, 'rgba(255,60,80,0.22)');
+  rad.addColorStop(1, 'rgba(255,60,80,0)');
+  g.fillStyle = rad; g.fillRect(0, 0, 128, 128);
+});
+
+// Subtle dark-room atmospheric dust motes
+const dustGeo = new THREE.BufferGeometry();
+const dustPts = new Float32Array(260 * 3);
+for (let i = 0; i < 260; i++) {
+  dustPts[i * 3] = (Math.random() - 0.5) * 960;
+  dustPts[i * 3 + 1] = (Math.random() - 0.5) * 560;
+  dustPts[i * 3 + 2] = 18 + Math.random() * 195;
+}
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPts, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: '#9ec5ff', size: 2.2, transparent: true, opacity: 0.15, depthWrite: false }));
+scene3.add(dust);
+
+// Load real Blender models (models.bin)
+const models = await loadModels('../models.bin');
+const Z = 100;
+function buildModel(name) {
+  const g = new THREE.Group();
+  for (const m of models[name].meshes) {
+    const o = new THREE.Mesh(m.geometry, M[m.mat]);
+    o.position.set(...m.at);
+    o.castShadow = !M[m.mat].transparent && m.mat !== 'glass'; o.receiveShadow = true;
+    g.add(o);
+  }
+  return g;
+}
+function addStand(group, under, xOff = 0, legs = [0], turn = 0) {
+  const len = Z - under;
+  for (const lx of legs) {
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(6.35, 6.35, len, 24), M.steel);
+    rod.rotation.x = Math.PI / 2; rod.position.set(xOff + lx, 0, -under - len / 2); rod.castShadow = true;
+    const stand = buildModel('stand'); stand.position.set(xOff + lx, 0, -Z); stand.rotation.z = turn * D2R;
+    const ao = new THREE.Mesh(new THREE.PlaneGeometry(74, 74), new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false }));
+    ao.position.set(xOff + lx, 0, -Z + 0.3);
+    group.add(rod, stand, ao);
+  }
+}
+
+// Component Registry & 3D Placement (Exact presets.py Mach–Zehnder + Optical Isolator!)
+const PART_META = {
+  laser: { label: 'Diode Laser 810 nm', sub: '1 nW CW · Coherent source' },
+  iso:   { label: 'Optical Isolator (ISO-810)', sub: '45° Faraday · 35 dB isolation · Anatomy Cutaway ready' },
+  bs1:   { label: 'Beam Splitter 1 (50:50)', sub: 'BK7 cube · Splits into upper & lower arms' },
+  phase: { label: 'Phase Shifter φ', sub: 'Lower arm phase delay · Dial with Micrometer Drum' },
+  m1:    { label: 'Mirror M₁ (Lower)', sub: 'Dielectric 810 nm · Kinematic mount' },
+  m2:    { label: 'Mirror M₂ (Upper)', sub: 'Dielectric 810 nm · Kinematic mount' },
+  bs2:   { label: 'Beam Splitter 2 (Recombine)', sub: 'Recombines arms · Interferes into D₁ and D₂' },
+  d1:    { label: 'SPAD Detector 1', sub: 'Silicon photon counter · 65% QE · 100 /s dark' },
+  d2:    { label: 'SPAD Detector 2', sub: 'Silicon photon counter · 65% QE · 100 /s dark' },
+};
+
+const partGroup = new THREE.Group(); scene3.add(partGroup);
+const partPos = {}, partMeshes = {};
+function placePart(id, type, x, y, yaw) {
+  const root = new THREE.Group();
+  root.position.set(x, y, Z); root.rotation.z = yaw * D2R;
+  const spec = { laser: [22, -61, [-42, 42], -90], bs: [20, 0, [0], 0], mirror: [29, 0, [0], 0], spad: [21, 17, [0], 0] }[type];
+  if (spec) {
+    const head = buildModel(type);
+    if (type === 'mirror') head.rotation.z = Math.PI;
+    root.add(head);
+    addStand(root, ...spec);
+  } else if (type === 'phase') {
+    const crystal = new THREE.Mesh(new THREE.BoxGeometry(12, 20, 20), M.glass);
+    const holder = new THREE.Mesh(new THREE.BoxGeometry(24, 34, 7), M.black); holder.position.z = -14;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 5, 28), M.steel); collar.position.z = 13;
+    const dial = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 7, 28), M.brass); dial.position.z = 18;
+    root.add(crystal, holder, collar, dial);
+    addStand(root, 17, 0, [0], 0);
+  } else if (type === 'isolator') {
+    // Detailed multi-piece 3D Optical Isolator barrel matching ISO-810!
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(18, 18, 52, 40), M.black); barrel.rotation.z = Math.PI / 2; barrel.castShadow = true;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(19.6, 19.6, 16, 40), M.brass); collar.rotation.z = Math.PI / 2;
+    const rimA = new THREE.Mesh(new THREE.CylinderGeometry(19, 19, 4, 40), M.steel); rimA.rotation.z = Math.PI / 2; rimA.position.x = -24;
+    const rimB = rimA.clone(); rimB.position.x = 24;
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 54, 28), M.dark); bore.rotation.z = Math.PI / 2;
+    const arrow = new THREE.Mesh(new THREE.BoxGeometry(18, 3, 1.5), M.warn); arrow.position.z = 20;
+    const cradle = new THREE.Mesh(new THREE.BoxGeometry(36, 34, 10), M.black); cradle.position.z = -17;
+    root.add(barrel, collar, rimA, rimB, bore, arrow, cradle);
+    addStand(root, 22, 0, [0], 0);
+  }
+  root.traverse(o => { o.userData.partId = id; });
+  partGroup.add(root);
+  partPos[id] = new THREE.Vector3(x, y, Z);
+  partMeshes[id] = root;
+  return root;
+}
+
+placePart('laser', 'laser', -350, 0, 0);
+placePart('iso', 'isolator', -245, 0, 0);
+placePart('bs1', 'bs', -150, 0, 0);
+const phasePart = placePart('phase', 'phase', 0, 0, 0);
+placePart('m1', 'mirror', 100, 0, -45);
+placePart('m2', 'mirror', -150, 150, 135);
+placePart('bs2', 'bs', 100, 150, 0);
+placePart('d1', 'spad', 300, 150, 0);
+placePart('d2', 'spad', 100, 350, 90);
+
+// Selection, Hover & Derivation Step Ground Rings on Breadboard
+const makeRing = (r0, r1, col) => {
+  const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 48), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+  m.position.z = 0.8; m.visible = false; scene3.add(m); return m;
+};
+const selRing = makeRing(26, 31, '#f06a38');
+const hovRing = makeRing(24, 27, '#7fb2e5');
+const stepRing = makeRing(32, 36, '#3ddc97');
+
+function frameCamera() {
+  controls.target.set(150, 118, 82);
+  camera.position.set(-135, -650, 610);
+  controls.update();
+}
+frameCamera();
+
+// ---- 3-Layer Physical Laser Beams + Dynamic Hit Flares + 3D E-Field Waves
+const beamGroup = new THREE.Group(); scene3.add(beamGroup);
+const pulseGroup = new THREE.Group(); scene3.add(pulseGroup);
+const waveGroup = new THREE.Group(); scene3.add(waveGroup);
+
+// Dynamic optical scatter flares & point lights on key optical strikes
+const flareSpots = [
+  { id: 'iso', pos: [-245, 0, Z], base: 0.7 },
+  { id: 'bs1', pos: [-150, 0, Z], base: 0.95 },
+  { id: 'm1',  pos: [100, 0, Z],  base: 0.7 },
+  { id: 'm2',  pos: [-150, 150, Z], base: 0.7 },
+  { id: 'bs2', pos: [100, 150, Z], base: 0.95 },
+  { id: 'd1',  pos: [292, 150, Z], base: 1.0, dyn: 'd1' },
+  { id: 'd2',  pos: [100, 342, Z], base: 1.0, dyn: 'd2' },
+].map(s => {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTex, color: '#ff3b4e', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
+  sp.position.set(...s.pos); sp.scale.setScalar(26);
+  const pl = new THREE.PointLight('#ff3b4e', 130, 175, 1.5); pl.position.set(s.pos[0], s.pos[1], Z + 14);
+  scene3.add(sp, pl);
+  return { ...s, sp, pl };
+});
+
+function renderBeams(beams, nm) {
+  beamGroup.children.forEach(o => { o.geometry.dispose(); o.material.dispose(); });
+  beamGroup.clear();
+  const c = beamColor(nm);
+  const lit = state.theme === 'dark';
+  flareSpots.forEach(f => {
+    f.sp.material.color.copy(c); f.pl.color.copy(c);
+    const k = f.dyn === 'd1' ? state.d1Share : f.dyn === 'd2' ? state.d2Share : f.base;
+    f.sp.visible = lit && k > 0.04;
+    f.sp.scale.setScalar(16 + 22 * k);
+    f.sp.material.opacity = 0.25 + 0.7 * k;
+    f.pl.intensity = lit ? (20 + 185 * k) : 0;
+  });
+  for (const b of beams) {
+    const a = new THREE.Vector3(...b.a), d = new THREE.Vector3(...b.b).sub(a), L = d.length();
+    if (L < 1) continue;
+    const strength = Math.min(1, Math.max(0.08, (Math.log10(Math.max(b.flux, 0.1)) + 1) / 8.0));
+    const haze = { transparent: true, depthWrite: false, blending: lit ? THREE.AdditiveBlending : THREE.NormalBlending };
+    const layers = lit ? [
+      [0.85, c.clone().lerp(new THREE.Color('#ffffff'), 0.45).multiplyScalar(1.4 + 4.8 * strength), strength > 0.4 ? {} : { ...haze, opacity: 0.4 + 0.55 * strength }],
+      [2.1, c.clone().multiplyScalar(1.1 + 1.5 * strength), { ...haze, opacity: 0.32 * strength }],
+      [5.4, c, { ...haze, opacity: 0.11 * strength }],
+    ] : [
+      [1.1, c, { opacity: 0.55 + 0.4 * strength, transparent: true }],
+      [2.8, c, { opacity: 0.16 * strength, transparent: true, depthWrite: false }],
+    ];
+    for (const [r, col, opts] of layers) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 14, 1, true), new THREE.MeshBasicMaterial({ color: col, toneMapped: false, ...opts }));
+      m.position.copy(a).addScaledVector(d, 0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
+      beamGroup.add(m);
+    }
+  }
+}
+
+// 3D Animated E-Field Polarisation Wave Ribbons along Both Interferometer Arms
+const eFieldSegs = [
+  { from: [-150, 0],   to: [100, 0],   phaseOff: () => state.phi * D2R, amp: 14, col: '#ff8a65' }, // lower arm shifted by phi!
+  { from: [100, 0],    to: [100, 150], phaseOff: () => state.phi * D2R, amp: 14, col: '#ff8a65' },
+  { from: [-150, 0],   to: [-150, 150], phaseOff: () => 0, amp: 14, col: '#7fb2e5' }, // upper arm reference phase
+  { from: [-150, 150], to: [100, 150],  phaseOff: () => 0, amp: 14, col: '#7fb2e5' },
+];
+const eFieldLines = eFieldSegs.map(seg => {
+  const N = 64, pos = new Float32Array(N * 3);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: seg.col, transparent: true, opacity: 0.72 }));
+  waveGroup.add(line);
+  return { ...seg, line, N };
+});
+function updateEFields(tSec) {
+  waveGroup.visible = state.wavesOn && state.viewMode === '3d';
+  if (!waveGroup.visible) return;
+  for (const e of eFieldLines) {
+    const arr = e.line.geometry.attributes.position.array;
+    const dx = e.to[0] - e.from[0], dy = e.to[1] - e.from[1], L = Math.hypot(dx, dy);
+    const phiRad = e.phaseOff();
+    for (let i = 0; i < e.N; i++) {
+      const u = i / (e.N - 1), dist = u * L;
+      const env = Math.sin(u * Math.PI); // smooth taper at optical ports
+      const zOff = e.amp * Math.pow(env, 0.35) * Math.sin(dist * 0.14 - tSec * 7.5 + phiRad);
+      arr[i * 3] = e.from[0] + dx * u;
+      arr[i * 3 + 1] = e.from[1] + dy * u;
+      arr[i * 3 + 2] = Z + zOff;
+    }
+    e.line.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
+// Quantum-faithful dual-arm wavepacket beads
+const wavePaths = [
+  { from: [-350, 0],   to: [-150, 0],   t0: 0.0, t1: 0.24 },
+  { from: [-150, 0],   to: [-150, 150], t0: 0.24, t1: 0.44 },
+  { from: [-150, 150], to: [100, 150],  t0: 0.44, t1: 0.76 },
+  { from: [-150, 0],   to: [100, 0],    t0: 0.24, t1: 0.56 },
+  { from: [100, 0],    to: [100, 150],  t0: 0.56, t1: 0.76 },
+  { from: [100, 150],  to: [300, 150],  t0: 0.76, t1: 1.00, out: 'd1' },
+  { from: [100, 150],  to: [100, 350],  t0: 0.76, t1: 1.00, out: 'd2' },
+];
+const pulseMeshes = wavePaths.map(() => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(5.5, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 2, 2.2), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  m.visible = false; pulseGroup.add(m); return m;
+});
+let waveT = 1.0, wavePlaying = false;
+
+// ---- Derivation Strip Steps (Synced to 3D Rings, Isometric Schematic, and KaTeX!)
+const STEPS = [
+  { id: 'src', short: 'Source', title: 'Step 0 · Laser Source', op: String.raw`|\psi_0\rangle = a^\dagger |0\rangle = |1\rangle_a`, state: () => String.raw`|\psi_0\rangle = |1\rangle_a`, parts: ['laser'], beams: ['b0'] },
+  { id: 'iso', short: 'Isolator', title: 'Step 1 · Optical Isolator (ISO-810)', op: () => String.raw`T_{\text{fwd}}(\lambda)=T_0\cos^2(\theta(\lambda)-45^\circ), \;\lambda=${state.nm}\,\text{nm}`, state: () => String.raw`|\psi_1\rangle = \sqrt{T_{\text{fwd}}}\,|1\rangle_a \quad (\text{blocks back-reflections})`, parts: ['iso'], beams: ['b0'] },
+  { id: 'bs1', short: 'BS 1', title: 'Step 2 · First 50:50 Splitter', op: String.raw`a^\dagger \to \tfrac{1}{\sqrt{2}}(b^\dagger + i\,c^\dagger)`, state: () => String.raw`|\psi_2\rangle = \tfrac{1}{\sqrt{2}}(|1\rangle_b + i\,|1\rangle_c)`, parts: ['bs1'], beams: ['b0', 'b1', 'b2'] },
+  { id: 'phase', short: 'Phase φ', title: 'Step 3 · Lower-Arm Phase Shifter', op: () => String.raw`b^\dagger \to e^{i\varphi} b^\dagger \qquad (\varphi = ${state.phi.toFixed(0)}^\circ)`, state: () => String.raw`|\psi_3\rangle = \tfrac{1}{\sqrt{2}}(e^{i\varphi}|1\rangle_b + i\,|1\rangle_c)`, parts: ['phase'], beams: ['b0', 'b1', 'b2', 'b3'] },
+  { id: 'mirrors', short: 'Mirrors', title: 'Step 4 · Arm Mirrors M₁, M₂', op: String.raw`b^\dagger \to -d^\dagger, \qquad c^\dagger \to -e^\dagger`, state: () => String.raw`|\psi_4\rangle = -\tfrac{1}{\sqrt{2}}(e^{i\varphi}|1\rangle_d + i\,|1\rangle_e)`, parts: ['m1', 'm2'], beams: ['b0', 'b1', 'b2', 'b3', 'b4'] },
+  { id: 'bs2', short: 'BS 2', title: 'Step 5 · Recombining Splitter', op: String.raw`d^\dagger \to t f^\dagger + i r g^\dagger,\quad e^\dagger \to i r f^\dagger + t g^\dagger`, state: () => String.raw`|\psi_5\rangle = -e^{i\varphi/2}\!\left(\cos\tfrac{\varphi}{2}|1\rangle_f + i\sin\tfrac{\varphi}{2}|1\rangle_g\right)`, parts: ['bs2'], beams: ['b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6'] },
+  { id: 'det', short: 'SPADs', title: 'Step 6 · Detection Probabilities', op: String.raw`P(D_1)=\cos^2(\varphi/2),\quad P(D_2)=\sin^2(\varphi/2)`, state: () => `P(D_1)=${Math.pow(Math.cos(state.phi*D2R/2),2).toFixed(3)},\\quad P(D_2)=${Math.pow(Math.sin(state.phi*D2R/2),2).toFixed(3)}`, parts: ['d1', 'd2'], beams: ['b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6'] },
+];
+const stepsRow = $('steps-row');
+STEPS.forEach((st, i) => {
+  const b = document.createElement('button'); b.className = 'step-pill';
+  b.innerHTML = `<span>0${i}</span><b>${st.short}</b>`;
+  b.onclick = () => selectStep(i);
+  stepsRow.append(b);
+});
+
+// ---- Live Anatomy-Style Isometric Schematic View
+const isoP = (x, y, z = 0) => {
+  const a = 38 * D2R, e = 30 * D2R, s = 0.88;
+  return [390 + s * (x * Math.cos(a) - y * Math.sin(a)), 262 + s * ((x * Math.sin(a) + y * Math.cos(a)) * Math.sin(e) - z * Math.cos(e))];
+};
+const pts = arr => arr.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+function boxIso(cx, cy, w, d, z0, h, id, label, lit) {
+  const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - d / 2, y1 = cy + d / 2, z1 = z0 + h;
+  const top = [isoP(x0, y0, z1), isoP(x1, y0, z1), isoP(x1, y1, z1), isoP(x0, y1, z1)];
+  const left = [isoP(x0, y1, z0), isoP(x1, y1, z0), isoP(x1, y1, z1), isoP(x0, y1, z1)];
+  const right = [isoP(x1, y0, z0), isoP(x1, y1, z0), isoP(x1, y1, z1), isoP(x1, y0, z1)];
+  const isL = state.theme === 'light';
+  const stroke = lit ? 'var(--orange)' : (isL ? '#2c333c' : '#7b8899');
+  const lp = isoP(cx, cy, z1 + 22);
+  return `<g>
+    <polygon points="${pts(left)}" fill="${isL ? '#e2e6e0' : '#171c24'}" stroke="${stroke}" stroke-width="${lit ? 1.5 : 0.9}"/>
+    <polygon points="${pts(right)}" fill="${isL ? '#cfd4ce' : '#12161d'}" stroke="${stroke}" stroke-width="${lit ? 1.5 : 0.9}"/>
+    <polygon points="${pts(top)}" fill="${lit ? (isL ? '#ffffff' : '#293342') : (isL ? '#f6f8f5' : '#202731')}" stroke="${stroke}" stroke-width="${lit ? 1.6 : 1.0}"/>
+    <text x="${lp[0].toFixed(1)}" y="${lp[1].toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" fill="${lit ? 'var(--orange)' : 'var(--ink2)'}">${label}</text>
+  </g>`;
+}
+function drawIsometricBench() {
+  const isL = state.theme === 'light', st = STEPS[state.stepIdx];
+  const out = [];
+  const bx0 = -295, bx1 = 295, by0 = -165, by1 = 190;
+  const deck = [isoP(bx0, by0, 0), isoP(bx1, by0, 0), isoP(bx1, by1, 0), isoP(bx0, by1, 0)];
+  const sA = [isoP(bx0, by1, -18), isoP(bx1, by1, -18), isoP(bx1, by1, 0), isoP(bx0, by1, 0)];
+  const sB = [isoP(bx1, by0, -18), isoP(bx1, by1, -18), isoP(bx1, by1, 0), isoP(bx1, by0, 0)];
+  out.push(`<polygon points="${pts(sA)}" fill="${isL ? '#d2d7d0' : '#11161c'}" stroke="${isL ? '#9aa299' : '#2d3643'}"/>`);
+  out.push(`<polygon points="${pts(sB)}" fill="${isL ? '#c2c8c0' : '#0c1015'}" stroke="${isL ? '#9aa299' : '#2d3643'}"/>`);
+  out.push(`<polygon points="${pts(deck)}" fill="${isL ? '#ebeee9' : '#151b23'}" stroke="${isL ? '#8a928a' : '#374352'}"/>`);
+  for (let x = -255; x <= 255; x += 36) for (let y = -130; y <= 155; y += 36) {
+    const [hx, hy] = isoP(x, y, 0);
+    out.push(`<circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="1.2" fill="${isL ? '#b2b9b0' : '#2c3543'}"/>`);
+  }
+  const zb = 36;
+  const segs = [
+    { id: 'b0', a: [-235, -70], b: [-110, -70], lbl: 'a', w: 1 },
+    { id: 'b1', a: [-110, -70], b: [90, -70], lbl: 'b', w: 0.7 },
+    { id: 'b2', a: [-110, -70], b: [-110, 70], lbl: 'c', w: 0.7 },
+    { id: 'b3', a: [90, -70], b: [90, 70], lbl: 'd', w: 0.7 },
+    { id: 'b4', a: [-110, 70], b: [90, 70], lbl: 'e', w: 0.7 },
+    { id: 'b5', a: [90, 70], b: [235, 70], lbl: 'f', w: Math.max(0.12, state.d1Share) },
+    { id: 'b6', a: [90, 70], b: [90, 165], lbl: 'g', w: Math.max(0.12, state.d2Share) },
+  ];
+  for (const s of segs) {
+    const lit = st.beams.includes(s.id), pA = isoP(s.a[0], s.a[1], zb), pB = isoP(s.b[0], s.b[1], zb);
+    const col = lit ? (isL ? '#d93226' : '#ff4d5e') : (isL ? '#a2aaa0' : '#3a4554');
+    out.push(`<line x1="${pA[0].toFixed(1)}" y1="${pA[1].toFixed(1)}" x2="${pB[0].toFixed(1)}" y2="${pB[1].toFixed(1)}" stroke="${col}" stroke-width="${(lit ? 1.5 + 2.4 * s.w : 1.1).toFixed(1)}" stroke-linecap="round" opacity="${lit ? 0.95 : 0.42}"/>`);
+    if (lit) out.push(`<text x="${((pA[0]+pB[0])/2).toFixed(1)}" y="${((pA[1]+pB[1])/2 - 7).toFixed(1)}" text-anchor="middle" font-size="11" font-style="italic" font-weight="700" fill="${col}">${s.lbl}</text>`);
+  }
+  const comps = [
+    { id: 'laser', x: -245, y: -70, w: 60, d: 32, h: 46, lbl: `Laser ${state.nm}nm` },
+    { id: 'iso',   x: -175, y: -70, w: 34, d: 28, h: 46, lbl: 'ISO-810' },
+    { id: 'bs1',   x: -110, y: -70, w: 28, d: 28, h: 46, lbl: 'BS 1' },
+    { id: 'm2',    x: -110, y: 70,  w: 24, d: 34, h: 50, lbl: 'M₂' },
+    { id: 'phase', x: -10,  y: -70, w: 18, d: 30, h: 46, lbl: `φ = ${state.phi.toFixed(0)}°` },
+    { id: 'm1',    x: 90,   y: -70, w: 24, d: 34, h: 50, lbl: 'M₁' },
+    { id: 'bs2',   x: 90,   y: 70,  w: 28, d: 28, h: 46, lbl: 'BS 2' },
+    { id: 'd1',    x: 240,  y: 70,  w: 44, d: 34, h: 46, lbl: `D₁ ${(state.d1Share*100).toFixed(0)}%` },
+    { id: 'd2',    x: 90,   y: 162, w: 34, d: 44, h: 46, lbl: `D₂ ${(state.d2Share*100).toFixed(0)}%` },
+  ].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+  for (const c of comps) out.push(boxIso(c.x, c.y, c.w, c.d, 0, c.h, c.id, c.lbl, st.parts.includes(c.id)));
+  $('iso-svg').innerHTML = out.join('');
+}
+
+// ---- Live Python /api/simulate Bridge
+function buildScenePayload() {
+  return {
+    version: 2, mode: state.mode === 'theory' ? 'ideal' : state.mode,
+    components: [
+      { id: 'laser', type: 'laser', pos: [-350, 0, 100], yaw: 0, pitch: 0, params: { wavelength_nm: state.nm, power_mw: 1e-9, linewidth_mhz: 1 } },
+      { id: 'iso', type: 'isolator', pos: [-245, 0, 100], yaw: 0, pitch: 0, params: { T: 0.92, iso_db: 35, design_nm: 810 } },
+      { id: 'bs1', type: 'bs', pos: [-150, 0, 100], yaw: 0, pitch: 0, params: { R: 0.5 } },
+      { id: 'phase', type: 'phase', pos: [0, 0, 100], yaw: 0, pitch: 0, params: { phase_deg: state.phi, design_nm: state.nm } },
+      { id: 'm1', type: 'mirror', pos: [100, 0, 100], yaw: -45, pitch: 0, params: {} },
+      { id: 'm2', type: 'mirror', pos: [-150, 150, 100], yaw: 135, pitch: 0, params: {} },
+      { id: 'bs2', type: 'bs', pos: [100, 150, 100], yaw: 0, pitch: 0, params: { R: state.R } },
+      { id: 'd1', type: 'spad', pos: [300, 150, 100], yaw: 0, pitch: 0, params: {} },
+      { id: 'd2', type: 'spad', pos: [100, 350, 100], yaw: 90, pitch: 0, params: {} },
+    ],
+    fibers: [],
+  };
+}
+
+let solving = false, dirty = false;
+async function solveNow() {
+  if (solving) { dirty = true; return; }
+  solving = true;
+  const t0 = performance.now();
+  try {
+    const res = await fetch('/api/simulate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scene: buildScenePayload(), settings: { bundle: 'standard' } }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error);
+    $('solver-status').textContent = `${Math.round(performance.now() - t0)} ms · ${d.computed_by.solve}`;
+    state.d1 = d.detectors.d1?.rate ?? 0;
+    state.d2 = d.detectors.d2?.rate ?? 0;
+    const tot = Math.max(state.d1 + state.d2, 1);
+    state.d1Share = state.d1 / tot; state.d2Share = state.d2 / tot;
+    renderBeams(d.beams || [], state.nm);
+    updateAllViews();
+  } catch {
+    $('solver-status').textContent = 'Analytic';
+    const c2 = Math.pow(Math.cos(state.phi * D2R / 2), 2);
+    state.d1 = 2.16e6 * c2 + (state.mode === 'real' ? 100 : 0);
+    state.d2 = 2.16e6 * (1 - c2) + (state.mode === 'real' ? 100 : 0);
+    state.d1Share = c2; state.d2Share = 1 - c2;
+    updateAllViews();
+  }
+  solving = false;
+  if (dirty) { dirty = false; solveNow(); }
+}
+
+const fmtRate = r => r >= 1e6 ? (r / 1e6).toFixed(2) + ' M/s' : r >= 1e3 ? (r / 1e3).toFixed(1) + ' k/s' : Math.round(r) + ' /s';
+
+function updateAllViews() {
+  $('kpi-d1').textContent = fmtRate(state.d1);
+  $('kpi-d2').textContent = fmtRate(state.d2);
+  $('oled-d1-rate').textContent = fmtRate(state.d1);
+  $('oled-d2-rate').textContent = fmtRate(state.d2);
+  $('oled-d1-pct').textContent = Math.round(state.d1Share * 100) + '%';
+  $('oled-d2-pct').textContent = Math.round(state.d2Share * 100) + '%';
+  $('oled-d1-bar').style.width = Math.max(2, state.d1Share * 100) + '%';
+  $('oled-d2-bar').style.width = Math.max(2, state.d2Share * 100) + '%';
+  $('pn-d1-v').textContent = fmtRate(state.d1);
+  $('pn-d2-v').textContent = fmtRate(state.d2);
+
+  // Live fringe SVG
+  const vis = 2 * Math.sqrt(state.R * (1 - state.R)) * (state.mode === 'real' ? 0.992 : 1.0);
+  $('kpi-vis').textContent = (vis * 100).toFixed(1) + '%';
+  let p1 = '', p2 = '';
+  for (let i = 0; i <= 72; i++) {
+    const a = (i / 72) * 360, x = (i / 72) * 330;
+    const y1 = 62 - 52 * (0.5 + 0.5 * vis * Math.cos(a * D2R));
+    const y2 = 62 - 52 * (0.5 - 0.5 * vis * Math.cos(a * D2R));
+    p1 += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y1.toFixed(1);
+    p2 += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y2.toFixed(1);
+  }
+  $('fringe-d1').setAttribute('d', p1);
+  $('fringe-d2').setAttribute('d', p2);
+  $('fringe-area').setAttribute('d', p1 + 'L330 64L0 64Z');
+  const cx = (state.phi / 360) * 330, cy = 62 - 52 * (0.5 + 0.5 * vis * Math.cos(state.phi * D2R));
+  $('fringe-now').setAttribute('x1', cx); $('fringe-now').setAttribute('x2', cx);
+  $('fringe-dot').setAttribute('cx', cx); $('fringe-dot').setAttribute('cy', cy);
+
+  renderMath();
+  drawIsometricBench();
+  updateMission();
+}
+
+// ---- Render Real Offline KaTeX Derivation
+function renderMath() {
+  const st = STEPS[state.stepIdx];
+  $('eq-step-name').textContent = st.title;
+  $('eq-mode-tag').textContent = state.mode.toUpperCase() + ' · SYNCED';
+  const opTex = typeof st.op === 'function' ? st.op() : st.op;
+  const stTex = st.state();
+  if (window.katex) {
+    katex.render(opTex, $('katex-op'), { displayMode: true, throwOnError: false });
+    katex.render(stTex, $('katex-state'), { displayMode: true, throwOnError: false });
+  } else {
+    $('katex-op').textContent = opTex; $('katex-state').textContent = stTex;
+  }
+  const p1 = Math.pow(Math.cos(state.phi * D2R / 2), 2), p2 = 1 - p1;
+  $('th-p1').textContent = (p1 * 100).toFixed(1) + '%';
+  $('th-p2').textContent = (p2 * 100).toFixed(1) + '%';
+}
+
+function selectStep(i) {
+  state.stepIdx = (i + STEPS.length) % STEPS.length;
+  [...stepsRow.children].forEach((b, idx) => b.classList.toggle('on', idx === state.stepIdx));
+  const targetId = STEPS[state.stepIdx].parts[0];
+  if (partPos[targetId]) {
+    stepRing.position.set(partPos[targetId].x, partPos[targetId].y, 0.85);
+    stepRing.visible = true;
+  }
+  renderMath();
+  drawIsometricBench();
+  playDetent(640);
+}
+
+// ---- Guided Lab Challenges
+const MISSIONS = [
+  {
+    title: 'Dark Port Nulling',
+    desc: 'Drag the Micrometer Phase Drum to route > 98% of photons into Detector 2 (φ ≈ 180°).',
+    check: () => ({ pct: Math.min(100, (state.d2Share / 0.98) * 100), text: `D2 share: ${(state.d2Share * 100).toFixed(1)}% / 98%`, done: state.d2Share >= 0.98 }),
+  },
+  {
+    title: '50/50 Quantum Balance',
+    desc: 'Tune φ near 90° or 270° so Detector 1 and Detector 2 split counts evenly (48–52%).',
+    check: () => {
+      const err = Math.abs(state.d1Share - 0.5);
+      const pct = Math.max(0, Math.min(100, (1 - err / 0.5) * 100));
+      return { pct, text: `D1 / D2: ${(state.d1Share * 100).toFixed(0)}% / ${(state.d2Share * 100).toFixed(0)}%`, done: err <= 0.02 };
+    },
+  },
+  {
+    title: 'In-World Faraday Cutaway',
+    desc: 'Click the Optical Isolator (ISO-810) on the 3D table and open its In-World Anatomy Cutaway.',
+    check: () => ({ pct: state.inWorldOpen ? 100 : 15, text: state.inWorldOpen ? 'In-world cutaway active!' : 'Click ISO-810 on the bench → ❖ Cutaway', done: state.inWorldOpen }),
+  },
+];
+function updateMission() {
+  const m = MISSIONS[state.missionIdx];
+  const r = m.check();
+  $('m-idx').textContent = `${state.missionIdx + 1} / ${MISSIONS.length}`;
+  $('m-title').textContent = m.title;
+  $('m-desc').textContent = m.desc;
+  $('m-fill').style.width = r.pct.toFixed(0) + '%';
+  if (r.done && !state.missionsDone[state.missionIdx]) {
+    state.missionsDone[state.missionIdx] = true;
+    playChime();
+  }
+  $('m-stat').innerHTML = state.missionsDone[state.missionIdx] ? '<span class="m-done">✓ Completed!</span>' : r.text;
+}
+$('m-toggle').onclick = () => {
+  const c = $('mission-card').classList.toggle('collapsed');
+  $('m-toggle').textContent = c ? 'Show' : 'Hide';
+};
+$('m-next').onclick = () => { state.missionIdx = (state.missionIdx + 1) % MISSIONS.length; updateMission(); playDetent(720); };
+
+// ---- Tactile Vernier Micrometer Phase Drum
+function drawDrum() {
+  const svg = $('drum-svg'), pxPerDeg = 3.1, out = [];
+  for (let d = -68; d <= 68; d += 5) {
+    const val = Math.round((state.phi + d) / 5) * 5;
+    const x = 170 + (val - state.phi) * pxPerDeg;
+    if (x < -10 || x > 350) continue;
+    const norm = ((val % 360) + 360) % 360, major = norm % 30 === 0;
+    out.push(`<line x1="${x.toFixed(1)}" y1="${major ? 18 : 27}" x2="${x.toFixed(1)}" y2="46" stroke="currentColor" opacity="${major ? 0.85 : 0.35}" stroke-width="${major ? 1.4 : 1}"/>`);
+    if (major) out.push(`<text x="${x.toFixed(1)}" y="13" text-anchor="middle" font-size="9.5" fill="currentColor" opacity="0.78" font-family="Consolas,monospace">${norm}°</text>`);
+  }
+  svg.innerHTML = out.join('');
+  $('drum-read').textContent = `φ = ${state.phi.toFixed(1)}° (${(state.phi / 180).toFixed(2)}π)`;
+}
+function setPhi(next) {
+  state.phi = ((next % 360) + 360) % 360;
+  phasePart.rotation.z = state.phi * 0.25 * D2R;
+  drawDrum();
+  solveNow();
+}
+const drum = $('drum-track');
+let dDrag = false, dX = 0, dStart = 0;
+drum.addEventListener('pointerdown', e => { dDrag = true; dX = e.clientX; dStart = state.phi; drum.setPointerCapture(e.pointerId); });
+drum.addEventListener('pointermove', e => { if (dDrag) setPhi(dStart - (e.clientX - dX) * 0.5); });
+drum.addEventListener('pointerup', () => { dDrag = false; });
+drum.addEventListener('wheel', e => { e.preventDefault(); setPhi(state.phi + Math.sign(e.deltaY) * 5); }, { passive: false });
+
+// ---- Tactile Homodyne Quadrature Squeezing Dial
+function drawQuad() {
+  const r = 0.69, rx = 28 * Math.exp(-r), ry = 28 * Math.exp(r), rad = state.quadTheta * D2R;
+  const v = Math.exp(-2 * r) * Math.pow(Math.cos(rad), 2) + Math.exp(2 * r) * Math.pow(Math.sin(rad), 2);
+  const db = 10 * Math.log10(v);
+  $('quad-db').textContent = (db >= 0 ? '+' : '') + db.toFixed(1) + ' dB';
+  $('q-theta').textContent = Math.round(state.quadTheta) + '°';
+  $('q-var').textContent = v.toFixed(2);
+  $('q-sn').textContent = (db >= 0 ? '+' : '') + db.toFixed(1) + ' dB';
+  $('q-sn').style.color = db < 0 ? 'var(--ok)' : 'var(--orange)';
+  const ticks = Array.from({ length: 36 }, (_, i) => {
+    const a = i * 10 * D2R, maj = i % 3 === 0, r0 = maj ? 60 : 64;
+    return `<line x1="${(75 + r0 * Math.cos(a)).toFixed(1)}" y1="${(75 + r0 * Math.sin(a)).toFixed(1)}" x2="${(75 + 68 * Math.cos(a)).toFixed(1)}" y2="${(75 + 68 * Math.sin(a)).toFixed(1)}" stroke="currentColor" opacity="${maj ? 0.55 : 0.25}"/>`;
+  }).join('');
+  const kx = 75 + 62 * Math.cos(rad), ky = 75 + 62 * Math.sin(rad);
+  $('quad-svg').innerHTML = `
+    <circle cx="75" cy="75" r="70" fill="var(--card-bg)" stroke="var(--border)" stroke-width="1.2"/>
+    ${ticks}
+    <line x1="20" y1="75" x2="130" y2="75" stroke="var(--border)"/>
+    <line x1="75" y1="20" x2="75" y2="130" stroke="var(--border)"/>
+    <circle cx="75" cy="75" r="28" fill="none" stroke="var(--ink2)" stroke-dasharray="3 3" stroke-width="1.2"/>
+    <ellipse cx="75" cy="75" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" transform="rotate(${state.quadTheta.toFixed(1)} 75 75)"
+      fill="${db < 0 ? 'rgba(61,220,151,0.22)' : 'rgba(240,106,56,0.22)'}" stroke="${db < 0 ? 'var(--ok)' : 'var(--orange)'}" stroke-width="2"/>
+    <circle cx="${kx.toFixed(1)}" cy="${ky.toFixed(1)}" r="5" fill="var(--orange)" stroke="var(--card-bg)" stroke-width="1.5"/>
+  `;
+}
+const qSvg = $('quad-svg');
+let qDrag = false;
+const setQuad = e => {
+  const b = qSvg.getBoundingClientRect();
+  state.quadTheta = ((Math.atan2(e.clientY - (b.top + b.height / 2), e.clientX - (b.left + b.width / 2)) / D2R) + 360) % 360;
+  drawQuad();
+};
+qSvg.addEventListener('pointerdown', e => { qDrag = true; qSvg.setPointerCapture(e.pointerId); setQuad(e); });
+qSvg.addEventListener('pointermove', e => { if (qDrag) setQuad(e); });
+qSvg.addEventListener('pointerup', () => { qDrag = false; });
+
+// ---- Interactive Draggable BNC Node Patch-Bay
+const patchWires = [
+  ['pn-d1', 'pn-coinc', '#ff4558'],
+  ['pn-d2', 'pn-del', '#7fb2e5'],
+  ['pn-del', 'pn-coinc', '#7fb2e5'],
+  ['pn-coinc', 'pn-out', '#3ddc97'],
+];
+function drawPatchCables() {
+  const out = [];
+  for (const [aId, bId, col] of patchWires) {
+    const a = $(aId), b = $(bId);
+    const x1 = a.offsetLeft + a.offsetWidth, y1 = a.offsetTop + 14, x2 = b.offsetLeft, y2 = b.offsetTop + 14;
+    const dx = Math.max(32, Math.abs(x2 - x1) * 0.5);
+    const d = `M${x1} ${y1} C${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+    out.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" opacity="0.88"/>`);
+    out.push(`<circle r="3" fill="#fff"><animateMotion dur="1.6s" repeatCount="indefinite" path="${d}"/></circle>`);
+  }
+  $('patch-svg').innerHTML = out.join('');
+}
+document.querySelectorAll('.p-node').forEach(node => {
+  let drag = null;
+  node.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, l: node.offsetLeft, t: node.offsetTop }; node.setPointerCapture(e.pointerId); });
+  node.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const p = $('patch-canvas');
+    node.style.left = Math.max(6, Math.min(p.clientWidth - node.offsetWidth - 6, drag.l + e.clientX - drag.x)) + 'px';
+    node.style.top = Math.max(6, Math.min(p.clientHeight - node.offsetHeight - 6, drag.t + e.clientY - drag.y)) + 'px';
+    drawPatchCables();
+  });
+  node.addEventListener('pointerup', () => { drag = null; });
+});
+$('sl-win').addEventListener('input', e => {
+  const w = Number(e.target.value);
+  $('val-win').textContent = w.toFixed(1) + ' ns';
+  $('pn-coinc-v').textContent = `τ = ${w.toFixed(1)} ns`;
+  $('pn-out-v').textContent = `g²(0) = ${(0.02 * w).toFixed(2)}`;
+});
+
+// ---- 3D Raycast Hover, Click Selection & Dual-Location In-World Anatomy Cutaway!
+const raycaster = new THREE.Raycaster(), mouse = new THREE.Vector2();
+function pickPart(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(partGroup.children, true);
+  return hits.length ? hits[0].object.userData.partId : null;
+}
+
+function selectPart(id) {
+  state.selectedId = id;
+  if (!id || !partPos[id]) {
+    selRing.visible = false;
+    $('inworld-bar').style.display = 'none';
+    $('insp-title').textContent = 'Mach–Zehnder + Isolator';
+    $('insp-sub').textContent = 'Live Python engine · Click any 3D part to inspect';
+    return;
+  }
+  const meta = PART_META[id];
+  selRing.position.set(partPos[id].x, partPos[id].y, 0.9); selRing.visible = true;
+  $('iwb-name').textContent = meta.label;
+  $('inworld-bar').style.display = 'flex';
+  $('insp-title').textContent = meta.label;
+  $('insp-sub').textContent = meta.sub;
+  playDetent(760);
+}
+
+function openInWorldCutaway(id = 'iso', autoExplode = true) {
+  state.inWorldTargetId = id || 'iso';
+  state.inWorldOpen = true;
+  selectPart(state.inWorldTargetId);
+  const meta = PART_META[state.inWorldTargetId];
+  $('iw-title').textContent = `${meta.label} · In-World Cutaway`;
+  $('inworld-cutaway').style.display = 'flex';
+  $('tether-svg').style.display = 'block';
+  if (autoExplode) setTimeout(() => syncCutaways({ explode: 1 }), 180);
+  updateMission();
+  playDetent(840);
+}
+function closeInWorldCutaway() {
+  state.inWorldOpen = false;
+  $('inworld-cutaway').style.display = 'none';
+  $('tether-svg').style.display = 'none';
+}
+
+function syncCutaways(msg) {
+  const payload = { type: 'isolator', ...msg };
+  $('side-anat-iframe').contentWindow?.postMessage(payload, '*');
+  $('iw-iframe').contentWindow?.postMessage(payload, '*');
+}
+
+let ptrDown = null;
+renderer.domElement.addEventListener('pointerdown', e => { if (e.button === 0) ptrDown = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!ptrDown || Math.hypot(e.clientX - ptrDown[0], e.clientY - ptrDown[1]) > 5) { ptrDown = null; return; }
+  ptrDown = null;
+  const hit = pickPart(e);
+  selectPart(hit);
+});
+renderer.domElement.addEventListener('dblclick', e => {
+  const hit = pickPart(e);
+  if (hit) openInWorldCutaway(hit, true);
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (e.buttons) { $('hover-tip').style.display = 'none'; return; }
+  const hit = pickPart(e);
+  if (hit && partPos[hit]) {
+    hovRing.position.set(partPos[hit].x, partPos[hit].y, 0.75); hovRing.visible = true;
+    renderer.domElement.style.cursor = 'pointer';
+    $('ht-name').textContent = PART_META[hit].label;
+    $('ht-sub').textContent = 'Click to select · Double-click for In-World Cutaway';
+    $('hover-tip').style.display = 'block';
+    $('hover-tip').style.left = (e.clientX + 14) + 'px';
+    $('hover-tip').style.top = (e.clientY + 14) + 'px';
+  } else {
+    hovRing.visible = false;
+    renderer.domElement.style.cursor = '';
+    $('hover-tip').style.display = 'none';
+  }
+});
+
+// ---- Wire All Controls & Tabs
+function setInspTab(which) {
+  for (const [k, pane] of [['ctrl', 'pane-ctrl'], ['deriv', 'pane-deriv'], ['patch', 'pane-patch'], ['anat', 'pane-anat']]) {
+    $('tab-' + k).setAttribute('aria-selected', String(k === which));
+    $(pane).style.display = k === which ? 'flex' : 'none';
+  }
+  if (which === 'patch') requestAnimationFrame(drawPatchCables);
+  playDetent(600);
+}
+$('tab-ctrl').onclick = () => setInspTab('ctrl');
+$('tab-deriv').onclick = () => setInspTab('deriv');
+$('tab-patch').onclick = () => setInspTab('patch');
+$('tab-anat').onclick = () => setInspTab('anat');
+
+$('iwb-cutaway').onclick = () => openInWorldCutaway(state.selectedId || 'iso', true);
+$('iwb-wheel').onclick = () => openRadial(innerWidth * 0.42, innerHeight * 0.48);
+$('iwb-close').onclick = () => { selectPart(null); closeInWorldCutaway(); };
+$('iw-close').onclick = closeInWorldCutaway;
+$('iw-dock').onclick = () => { closeInWorldCutaway(); setInspTab('anat'); };
+$('btn-pin-table').onclick = () => openInWorldCutaway('iso', true);
+$('t-inworld').onclick = () => state.inWorldOpen ? closeInWorldCutaway() : openInWorldCutaway('iso', true);
+
+$('sl-r').addEventListener('input', e => { state.R = +e.target.value / 100; $('val-r').textContent = e.target.value + '%'; solveNow(); });
+$('sl-nm').addEventListener('input', e => { state.nm = +e.target.value; $('val-nm').textContent = state.nm + ' nm'; syncCutaways({ lam: state.nm }); solveNow(); });
+
+for (const m of ['real', 'ideal', 'theory']) {
+  $('m-' + m).onclick = () => {
+    state.mode = m;
+    for (const k of ['real', 'ideal', 'theory']) $('m-' + k).setAttribute('aria-pressed', String(k === m));
+    syncCutaways({ ideal: m !== 'real' });
+    if (m === 'theory') setInspTab('deriv');
+    playDetent(720);
+    solveNow();
+  };
+}
+
+$('v-3d').onclick = () => { state.viewMode = '3d'; document.body.classList.remove('iso-view'); $('v-3d').setAttribute('aria-pressed', 'true'); $('v-iso').setAttribute('aria-pressed', 'false'); playDetent(660); };
+$('v-iso').onclick = () => { state.viewMode = 'iso'; document.body.classList.add('iso-view'); $('v-3d').setAttribute('aria-pressed', 'false'); $('v-iso').setAttribute('aria-pressed', 'true'); drawIsometricBench(); playDetent(660); };
+
+$('btn-waves').onclick = () => {
+  state.wavesOn = !state.wavesOn;
+  $('btn-waves').textContent = state.wavesOn ? 'E-Field: On' : 'E-Field: Off';
+  $('btn-waves').classList.toggle('orange', state.wavesOn);
+  playDetent(700);
+};
+$('btn-audio').onclick = () => {
+  audioOn = !audioOn; if (audioOn) initAudio();
+  $('btn-audio').textContent = audioOn ? 'Audio: On' : 'Audio: Off';
+  $('btn-audio').classList.toggle('active', audioOn);
+  if (audioOn) playDetent(880);
+};
+$('btn-theme').onclick = () => {
+  state.theme = state.theme === 'dark' ? 'light' : 'dark';
+  const isL = state.theme === 'light';
+  document.documentElement.setAttribute('data-theme', state.theme);
+  $('btn-theme').textContent = isL ? 'Dark' : 'Paper';
+  scene3.background = new THREE.Color(isL ? '#cdd3d0' : '#070a0e');
+  tableMesh.material.color.setScalar(isL ? 2.25 : 1.0);
+  dust.visible = !isL;
+  const src = isL ? 'anatomy-isolator-light.html?embed=1' : 'anatomy-isolator.html?embed=1';
+  $('side-anat-iframe').src = src;
+  $('iw-iframe').onload = () => { if (state.inWorldOpen) syncCutaways({ explode: 1, lam: state.nm, ideal: state.mode !== 'real' }); };
+  $('iw-iframe').src = src;
+  playDetent(640);
+  solveNow();
+};
+const toggleZen = () => { document.body.classList.toggle('zen'); playDetent(500); };
+$('btn-zen').onclick = toggleZen; $('zen-exit').onclick = toggleZen;
+$('t-fit').onclick = () => { frameCamera(); playDetent(700); };
+
+let anatExp = false, anatDir = 1;
+$('sync-exp').onclick = () => { anatExp = !anatExp; syncCutaways({ explode: anatExp ? 1 : 0 }); playDetent(540); };
+$('sync-dir').onclick = () => { anatDir *= -1; syncCutaways({ dir: anatDir }); playDetent(480); };
+
+// Derivation Strip Play / Nav
+$('st-prev').onclick = () => selectStep(state.stepIdx - 1);
+$('st-next').onclick = () => selectStep(state.stepIdx + 1);
+let stepTimer = 0;
+$('st-play').onclick = () => {
+  if (stepTimer) { clearInterval(stepTimer); stepTimer = 0; $('st-play').textContent = '▶'; }
+  else { $('st-play').textContent = '❚❚'; stepTimer = setInterval(() => selectStep(state.stepIdx + 1), 1800); }
+};
+
+// Wavepacket
+function firePulse() { waveT = 0; wavePlaying = true; $('btn-wave').textContent = '❚❚ Pulse'; playDetent(820); }
+$('btn-wave').onclick = () => { if (wavePlaying) { wavePlaying = false; $('btn-wave').textContent = '▶ Pulse'; } else firePulse(); };
+$('t-pulse').onclick = firePulse;
+
+// Radial Wheel
+const radial = $('radial');
+function openRadial(x, y) {
+  radial.style.left = Math.min(innerWidth - 120, Math.max(120, x)) + 'px';
+  radial.style.top = Math.min(innerHeight - 120, Math.max(120, y)) + 'px';
+  radial.classList.add('open'); playDetent(780);
+}
+const closeRadial = () => radial.classList.remove('open');
+host.addEventListener('contextmenu', e => { e.preventDefault(); openRadial(e.clientX, e.clientY); });
+$('t-radial').onclick = () => openRadial(innerWidth * 0.42, innerHeight * 0.5);
+window.addEventListener('pointerdown', e => { if (!radial.contains(e.target)) closeRadial(); });
+radial.querySelectorAll('.rad-item').forEach(btn => btn.addEventListener('click', () => {
+  const a = btn.dataset.act; closeRadial();
+  if (a === 'phi90') setPhi(state.phi + 90);
+  else if (a === 'inworld') openInWorldCutaway(state.selectedId || 'iso', true);
+  else if (a === 'waves') $('btn-waves').click();
+  else if (a === 'pulse') firePulse();
+  else if (a === 'patch') { document.body.classList.remove('zen'); setInspTab('patch'); }
+  else if (a === 'zen') toggleZen();
+}));
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'Tab') { e.preventDefault(); toggleZen(); }
+  else if (e.key === ' ') { e.preventDefault(); radial.classList.contains('open') ? closeRadial() : openRadial(innerWidth * 0.42, innerHeight * 0.5); }
+  else if (e.key === 'Escape') { closeRadial(); closeInWorldCutaway(); selectPart(null); }
+  else if (e.key === 'ArrowRight') selectStep(state.stepIdx + 1);
+  else if (e.key === 'ArrowLeft') selectStep(state.stepIdx - 1);
+  else if (e.key.toLowerCase() === 'p') firePulse();
+  else if (e.key.toLowerCase() === 'f') frameCamera();
+});
+
+// ---- 3D -> 2D Projections (OLEDs, In-World Bar, In-World Anatomy Cutaway Tether)
+function screenOf(v3) {
+  const v = v3.clone().project(camera);
+  return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, behind: v.z > 1 };
+}
+function updateOverlays() {
+  if (state.viewMode !== '3d') return;
+  for (const [el, id] of [[$('oled-d1'), 'd1'], [$('oled-d2'), 'd2']]) {
+    const p = screenOf(partPos[id].clone().add(new THREE.Vector3(0, 0, 42)));
+    el.style.display = p.behind ? 'none' : 'block';
+    el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
+  }
+  if (state.selectedId && partPos[state.selectedId]) {
+    const p = screenOf(partPos[state.selectedId].clone().add(new THREE.Vector3(0, 0, 36)));
+    $('inworld-bar').style.display = p.behind || state.inWorldOpen ? 'none' : 'flex';
+    $('inworld-bar').style.left = Math.min(innerWidth - 460, Math.max(130, p.x)) + 'px';
+    $('inworld-bar').style.top = Math.max(92, p.y) + 'px';
+  }
+  if (state.inWorldOpen && partPos[state.inWorldTargetId]) {
+    const p = screenOf(partPos[state.inWorldTargetId].clone().add(new THREE.Vector3(0, 0, 12)));
+    const card = $('inworld-cutaway');
+    // Position card cleanly beside the optic without colliding with top bar or right Inspector
+    const cw = 356, ch = 382;
+    const cx = Math.max(76, Math.min(innerWidth - 414 - cw, p.x - cw * 0.45));
+    const cy = Math.max(72, Math.min(innerHeight - 92 - ch, p.y - ch - 28));
+    card.style.left = cx + 'px'; card.style.top = cy + 'px';
+    const ax = cx + cw * 0.5, ay = cy + ch;
+    $('tether-line').setAttribute('x1', ax.toFixed(1)); $('tether-line').setAttribute('y1', ay.toFixed(1));
+    $('tether-line').setAttribute('x2', p.x.toFixed(1)); $('tether-line').setAttribute('y2', p.y.toFixed(1));
+    $('tether-dot').setAttribute('cx', p.x.toFixed(1)); $('tether-dot').setAttribute('cy', p.y.toFixed(1));
+  }
+}
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight); glow.setSize();
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+let lastTs = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((now - lastTs) / 1000, 0.05); lastTs = now;
+  const tSec = now / 1000;
+  controls.update();
+  dust.rotation.z += dt * 0.014;
+  updateEFields(tSec);
+
+  if (wavePlaying) {
+    waveT += dt * 0.44;
+    if (waveT >= 1.0) { waveT = 1.0; wavePlaying = false; $('btn-wave').textContent = '▶ Pulse'; playSpadTick(true); }
+  }
+  const active = waveT < 0.995;
+  $('wave-read').textContent = active ? `${(waveT * 2.95).toFixed(2)} ns` : 'CW';
+  const c = beamColor(state.nm);
+  wavePaths.forEach((seg, i) => {
+    const m = pulseMeshes[i];
+    if (!active || waveT < seg.t0 || waveT > seg.t1) { m.visible = false; return; }
+    const u = (waveT - seg.t0) / (seg.t1 - seg.t0);
+    const amp = seg.out === 'd1' ? state.d1Share : seg.out === 'd2' ? state.d2Share : 0.72;
+    if (amp < 0.04) { m.visible = false; return; }
+    m.visible = true;
+    m.position.set(seg.from[0] + (seg.to[0] - seg.from[0]) * u, seg.from[1] + (seg.to[1] - seg.from[1]) * u, Z);
+    m.scale.setScalar(0.65 + 0.55 * amp);
+    m.material.color.copy(c).multiplyScalar(5.5 * amp + 1.5);
+  });
+
+  if (audioOn && audioCtx) {
+    clickTimer -= dt;
+    if (clickTimer <= 0) {
+      playSpadTick(Math.random() < state.d1Share);
+      clickTimer = 0.06 + Math.random() * 0.22;
+    }
+  }
+
+  if (state.viewMode === '3d') {
+    if (state.theme === 'light') renderer.render(scene3, camera);
+    else glow.render(scene3, camera);
+    updateOverlays();
+  }
+}
+
+// Boot reliably whether DOMContentLoaded already fired or not
+const boot = () => { drawDrum(); drawQuad(); selectStep(3); solveNow(); };
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
+else boot();
+loop(performance.now());
+</script>
+</body>
+</html>

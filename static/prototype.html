@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawn, then built: prototype</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #12171b; color: #dbe4ea; font: 14px/1.4 system-ui, sans-serif; }
+  canvas { display: block; }
+  .hud { position: fixed; left: 0; right: 0; padding: 12px 16px; display: flex; gap: 12px; align-items: center; pointer-events: none; }
+  .hud > * { pointer-events: auto; }
+  .top { top: 0; justify-content: space-between; }
+  .bottom { bottom: 0; flex-wrap: wrap; }
+  button { background: #1d252c; color: inherit; border: 1px solid #3a4751; border-radius: 6px; padding: 6px 14px; font: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #7fb2e5; outline-offset: 2px; }
+  input[type=range] { flex: 1; min-width: 160px; accent-color: #7fb2e5; }
+  #say { font-size: 16px; }
+  #read { font-variant-numeric: tabular-nums; color: #9fb0bb; text-align: right; }
+</style>
+<script type="importmap">{"imports": {"three": "./vendor/three.module.js"}}</script>
+<script type="module" src="prototype.js"></script>
+</head>
+<body>
+<div class="hud top"><span id="say" aria-live="polite"></span><span id="read"></span></div>
+<div class="hud bottom">
+  <button id="play">Pause</button>
+  <button id="replay">Replay</button>
+  <input id="time" type="range" min="0" step="0.01" value="0" aria-label="Animation time">
+  <span>Drag to turn, scroll to zoom</span>
+</div>
+</body>
+</html>

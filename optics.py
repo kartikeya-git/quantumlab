@@ -12,6 +12,8 @@ import math
 
 import numpy as np
 
+import coatings
+
 C = 299792458.0
 HBAR = 1.054571817e-34
 N_AIR = 1.00027
@@ -67,15 +69,28 @@ SPDC_KINDS = {
     "BBO type II, non-collinear": (bbo_o, bbo_e),
     "BBO type I pair, non-collinear": (bbo_o, bbo_o),
 }
+PUMP_INDEX = {"ppKTP type II, collinear": ktp_y, "ppKTP type 0, collinear": ktp_z,
+              "BBO type II, non-collinear": bbo_e, "BBO type I pair, non-collinear": bbo_e}
 
 
 # ---------------------------------------------------------------- catalogue
-def num(label, default, lo, hi, step, unit=""):
-    return dict(label=label, default=default, min=lo, max=hi, step=step, unit=unit)
+# A parameter with an `ideal` value is an imperfection of real hardware: ideal mode uses that value instead.
+# Every other parameter is a design choice and counts in both modes.
+def num(label, default, lo, hi, step, unit="", ideal=None):
+    s = dict(label=label, default=default, min=lo, max=hi, step=step, unit=unit)
+    return s if ideal is None else dict(s, ideal=ideal)
 
 
-def opt(label, default, options):
-    return dict(label=label, default=default, options=list(options))
+def opt(label, default, options, ideal=None):
+    s = dict(label=label, default=default, options=list(options))
+    return s if ideal is None else dict(s, ideal=ideal)
+
+
+def text(label, default=""):
+    return dict(label=label, default=default, text=True)
+
+
+INF = math.inf
 
 
 _wl = lambda d: num("Wavelength", d, 250, 2000, 1, "nm")
@@ -83,22 +98,27 @@ _design = num("Design wavelength", 810, 250, 2000, 1, "nm")
 _waist = num("Beam waist radius", 1.0, 0.02, 10, 0.05, "mm")
 _pol = num("Polarisation angle", 0, -180, 180, 1, "°")
 _axis = num("Axis angle", 0, -180, 180, 0.5, "°")
-_order = opt("Type", "Zero-order", ["Zero-order", "Achromatic"])
+_order = opt("Type", "Zero-order", ["Zero-order", "Achromatic"], ideal="Achromatic")
 _piezo = num("Piezo displacement", 0, -1e5, 1e5, 5, "nm")
 _roc = num("Radius of curvature (0 = flat)", 0, -1e5, 1e5, 10, "mm")
-_eff = lambda d: num("Quantum efficiency", d, 0, 1, 0.01)
-_T = lambda d: num("Transmission", d, 0, 1, 0.01)
+_eff = lambda d: num("Quantum efficiency", d, 0, 1, 0.01, ideal=1.0)
+_T = lambda d: num("Transmission", d, 0, 1, 0.01, ideal=1.0)
 
 CATALOG = {
     # ---- sources
     "laser": dict(label="Laser", group="Sources", params=dict(
         wavelength_nm=_wl(810), detuning_mhz=num("Frequency detuning", 0, -1e6, 1e6, 1, "MHz"),
         power_mw=num("Power", 1, 0, 1e4, 0.1, "mW"),
-        linewidth_mhz=num("Linewidth (FWHM)", 1, 0, 1e7, 0.1, "MHz"), pol_deg=_pol, waist_mm=_waist)),
+        linewidth_mhz=num("Linewidth (FWHM)", 1, 0, 1e7, 0.1, "MHz", ideal=0.0), pol_deg=_pol, waist_mm=_waist,
+        tem=opt("Beam mode", "TEM00", ["TEM00", "HG10", "HG01", "HG11", "HG20", "HG02", "LG1", "LG-1", "LG2", "LG-2"]),
+        pulses=opt("Emission", "continuous", ["continuous", "pulsed"]),
+        rep_mhz=num("Pulse rate", 80, 0.001, 10000, 1, "MHz"), pulse_ps=num("Pulse length (FWHM)", 2, 0.02, 1e4, 0.1, "ps"),
+        shape=opt("Pulse shape", "Gaussian", ["Gaussian", "sech²"]), chirp=num("Chirp", 0, -100, 100, 0.1, ideal=0.0),
+        jitter_ps=num("Pulse timing jitter (FWHM)", 0, 0, 1e4, 1, "ps", ideal=0.0), pick=num("Pulse picker: keep every", 1, 1, 10000, 1))),
     "emitter": dict(label="Single-photon source", group="Sources", params=dict(
         wavelength_nm=_wl(810), lifetime_ns=num("Emitter lifetime", 1, 0.01, 100, 0.1, "ns"),
-        rep_mhz=num("Trigger rate", 40, 0.1, 1000, 1, "MHz"), brightness=num("Photons per trigger", 0.3, 0, 1, 0.01),
-        indist=num("Photon indistinguishability", 0.95, 0, 1, 0.01), pol_deg=_pol, waist_mm=_waist)),
+        rep_mhz=num("Trigger rate", 40, 0.1, 1000, 1, "MHz"), brightness=num("Photons per trigger", 0.3, 0, 1, 0.01, ideal=1.0),
+        indist=num("Photon indistinguishability", 0.95, 0, 1, 0.01, ideal=1.0), pol_deg=_pol, waist_mm=_waist)),
     "sld": dict(label="Thermal light (SLD)", group="Sources", params=dict(
         wavelength_nm=_wl(810), bandwidth_nm=num("Bandwidth (FWHM)", 20, 0.001, 100, 1, "nm"),
         power_mw=num("Power", 1e-9, 0, 100, 1e-9, "mW"), waist_mm=_waist)),
@@ -110,45 +130,68 @@ CATALOG = {
         signal_nm=num("Signal wavelength (0 = degenerate)", 0, 0, 2000, 1, "nm"),
         half_angle_deg=num("Emission half-angle (BBO)", 3, 0.5, 10, 0.1, "°"),
         phase_deg=num("Pair phase φ (BBO)", 0, -360, 360, 5, "°"),
-        compensated=opt("Walk-off compensated", "no", ["no", "yes"]), waist_mm=_waist)),
+        compensated=opt("Walk-off compensated", "no", ["no", "yes"], ideal="yes"), waist_mm=_waist,
+        matching=opt("Phase matching", "assumed", ["assumed", "computed from crystal"]),
+        cut_deg=num("Optic-axis cut angle (BBO, 0 = usual cut)", 0, 0, 80, 0.01, "°"),
+        poling_um=num("Poling period (0 = matched at 25 °C)", 0, 0, 100, 0.001, "µm"),
+        temp_c=num("Crystal temperature", 25, -50, 200, 0.5, "°C"),
+        brightness_from=opt("Brightness", "as entered", ["as entered", "from nonlinear coefficient"]),
+        deff_pm=num("Effective nonlinearity (0 = material value)", 0, 0, 100, 0.1, "pm/V"),
+        calibration=num("Brightness calibration factor", 1, 0, 1000, 0.01))),
+    "fock": dict(label="Photon-number source", group="Sources", params=dict(
+        wavelength_nm=_wl(810), photons=num("Photons per pulse", 1, 1, 6, 1), pulse_ps=num("Pulse length (FWHM)", 2, 0.02, 1e4, 0.1, "ps"),
+        rep_mhz=num("Pulse rate", 80, 0.001, 10000, 1, "MHz"), brightness=num("Chance per pulse", 1, 0, 1, 0.01, ideal=1.0),
+        pol_deg=_pol, waist_mm=_waist)),
+    "entangled": dict(label="Entangled-state source", group="Sources", params=dict(
+        state=opt("State", "NOON", ["NOON", "Bell", "GHZ", "W"]), photons=num("Photons (NOON)", 2, 1, 6, 1),
+        phase_deg=num("State phase", 0, -360, 360, 5, "°"), wavelength_nm=_wl(810), pulse_ps=num("Pulse length (FWHM)", 2, 0.02, 1e4, 0.1, "ps"),
+        rep_mhz=num("Pulse rate", 80, 0.001, 10000, 1, "MHz"), brightness=num("Chance per pulse", 1, 0, 1, 0.01, ideal=1.0), waist_mm=_waist)),
     "shg": dict(label="Frequency doubler (SHG)", group="Sources", params=dict(
         eff=num("Conversion efficiency", 0.01, 0, 100, 0.01, "/W"))),
     # ---- mirrors and splitters
     "mirror": dict(label="Mirror", group="Mirrors and splitters", params=dict(
-        R=num("Reflectivity", 0.99, 0, 1, 0.001), roc_mm=_roc, piezo_nm=_piezo)),
+        R=num("Reflectivity", 0.99, 0, 1, 0.001, ideal=1.0), roc_mm=_roc, piezo_nm=_piezo,
+        coating=opt("Coating (replaces reflectivity)", "as set", coatings.KINDS, ideal="as set"),
+        design_nm=_design, pairs=num("Stack layer pairs", 10, 1, 30, 1))),
     "coupler": dict(label="Cavity mirror", group="Mirrors and splitters", params=dict(
-        R=num("Reflectivity", 0.9, 0, 1, 0.001), loss=num("Loss", 0.0005, 0, 0.5, 0.0005), roc_mm=_roc, piezo_nm=_piezo,
+        R=num("Reflectivity", 0.9, 0, 1, 0.001), loss=num("Loss", 0.0005, 0, 0.5, 0.0005, ideal=0.0), roc_mm=_roc, piezo_nm=_piezo,
         clear_nm=num("Transparent below (0 = never)", 0, 0, 2000, 10, "nm"))),
     "retro": dict(label="Delay stage (retroreflector)", group="Mirrors and splitters", params=dict(
-        R=num("Reflectivity", 0.98, 0, 1, 0.001), shift_um=num("Stage position", 0, -5e4, 5e4, 1, "µm"))),
+        R=num("Reflectivity", 0.98, 0, 1, 0.001, ideal=1.0), shift_um=num("Stage position", 0, -5e4, 5e4, 1, "µm"))),
     "bs": dict(label="Beam splitter cube", group="Mirrors and splitters", params=dict(
-        R=num("Reflectivity", 0.5, 0, 1, 0.01), loss=num("Loss", 0, 0, 0.5, 0.005))),
+        R=num("Reflectivity", 0.5, 0, 1, 0.01), loss=num("Loss", 0, 0, 0.5, 0.005, ideal=0.0),
+        design_nm=_design, slope=num("Reflectivity change per 100 nm", 0, -0.2, 0.2, 0.005, ideal=0.0),
+        sp_split=num("Reflectivity s minus p", 0, -0.2, 0.2, 0.005, ideal=0.0),
+        sp_phase_deg=num("s−p phase on reflection", 0, -180, 180, 5, "°", ideal=0.0))),
     "pbs": dict(label="Polarising beam splitter", group="Mirrors and splitters", params=dict(
-        ext=num("Extinction Tp:Ts", 1000, 1, 1e7, 100, ":1"), rp=num("Reflected p light", 0.005, 0, 0.5, 0.001))),
+        ext=num("Extinction Tp:Ts", 1000, 1, 1e7, 100, ":1", ideal=INF), rp=num("Reflected p light", 0.005, 0, 0.5, 0.001, ideal=0.0))),
     "dichroic": dict(label="Dichroic mirror (long-pass)", group="Mirrors and splitters", params=dict(
-        cut_nm=num("Cut-on wavelength", 600, 250, 2000, 5, "nm"), leak=num("Leakage", 0.005, 0, 0.5, 0.001))),
+        cut_nm=num("Cut-on wavelength", 600, 250, 2000, 5, "nm"), leak=num("Leakage", 0.005, 0, 0.5, 0.001, ideal=0.0))),
     "grating": dict(label="Diffraction grating", group="Mirrors and splitters", params=dict(
         lines=num("Groove density", 1200, 10, 5000, 10, "/mm"), order=num("Diffraction order", -1, -3, 3, 1),
-        eff=num("Efficiency into order", 0.8, 0, 1, 0.01))),
+        eff=num("Efficiency into order", 0.8, 0, 1, 0.01, ideal=1.0))),
     # ---- polarisation
     "hwp": dict(label="Half-wave plate", group="Polarisation", params=dict(angle_deg=_axis, design_nm=_design, kind=_order)),
     "qwp": dict(label="Quarter-wave plate", group="Polarisation", params=dict(angle_deg=_axis, design_nm=_design, kind=_order)),
     "polarizer": dict(label="Polariser", group="Polarisation", params=dict(
-        angle_deg=_axis, T=_T(0.95), ext=num("Extinction", 1e5, 1, 1e8, 1000, ":1"))),
+        angle_deg=_axis, T=_T(0.95), ext=num("Extinction", 1e5, 1, 1e8, 1000, ":1", ideal=INF))),
     "pockels": dict(label="Pockels cell (EOM)", group="Polarisation", params=dict(
         voltage_v=num("Voltage", 0, -1e4, 1e4, 10, "V"), vpi_v=num("Half-wave voltage", 3000, 1, 1e4, 10, "V"),
-        angle_deg=dict(_axis, default=45), design_nm=_design)),
+        angle_deg=dict(_axis, default=45), design_nm=_design,
+        trigger=text("Switched on by detectors (d1+d2, d3)"),
+        response_ns=num("Electronics delay when switched", 10, 0, 1e4, 1, "ns", ideal=0.0))),
     "faraday": dict(label="Faraday rotator", group="Polarisation", params=dict(
         rot_deg=num("Rotation", 45, -180, 180, 1, "°"), design_nm=_design)),
     "isolator": dict(label="Optical isolator", group="Polarisation", params=dict(
-        T=_T(0.92), iso_db=num("Isolation", 35, 0, 80, 1, "dB"), design_nm=_design)),
+        T=_T(0.92), iso_db=num("Isolation", 35, 0, 80, 1, "dB", ideal=INF), design_nm=_design)),
     "birefringent": dict(label="Birefringent crystal", group="Polarisation", params=dict(
         material=opt("Material", "KTP", BIREFRINGENT), thickness_mm=num("Thickness", 5, 0.001, 100, 0.1, "mm"), angle_deg=_axis)),
     "displacer": dict(label="Beam displacer", group="Polarisation", params=dict(
         shift_mm=num("Displacement of V light", 4, 0, 10, 0.1, "mm"))),
     # ---- shaping
     "lens": dict(label="Lens", group="Lenses and filters", params=dict(
-        f_mm=num("Focal length", 200, -5000, 5000, 5, "mm"), T=_T(0.99))),
+        f_mm=num("Focal length", 200, -5000, 5000, 5, "mm"), T=_T(0.99),
+        faces=opt("Faces", "coated", ["coated", "uncoated"], ideal="coated"))),
     "iris": dict(label="Iris", group="Lenses and filters", params=dict(diameter_mm=num("Opening", 5, 0.01, 25, 0.1, "mm"))),
     "slit": dict(label="Double slit", group="Lenses and filters", params=dict(
         width_um=num("Slit width", 100, 5, 2000, 5, "µm"), sep_um=num("Slit separation", 400, 5, 5000, 10, "µm"),
@@ -156,53 +199,100 @@ CATALOG = {
     "nd": dict(label="Neutral-density filter", group="Lenses and filters", params=dict(od=num("Optical density", 1, 0, 14, 0.1))),
     "bandpass": dict(label="Band-pass filter", group="Lenses and filters", params=dict(
         center_nm=num("Centre", 810, 250, 2000, 1, "nm"), fwhm_nm=num("Bandwidth (FWHM)", 3, 0.001, 200, 0.5, "nm"),
-        T=_T(0.95), od=num("Blocking", 7, 0, 12, 0.5, "OD"))),
+        T=_T(0.95), od=num("Blocking", 7, 0, 12, 0.5, "OD", ideal=INF))),
     "phase": dict(label="Phase shifter", group="Lenses and filters", params=dict(
         phase_deg=num("Phase", 0, -1e5, 1e5, 5, "°"), design_nm=_design)),
+    "spiral": dict(label="Spiral phase plate", group="Beam modes", params=dict(charge=num("Topological charge ℓ", 1, -6, 6, 1))),
+    "slm": dict(label="Spatial light modulator", group="Beam modes", params=dict(
+        pattern=opt("Pattern", "vortex", ["off", "vortex", "grating", "lens"]), charge=num("Vortex charge", 1, -6, 6, 1),
+        period_um=num("Grating period", 2000, 20, 1e6, 100, "µm"), focal_mm=num("Lens focal length", 1000, -1e6, 1e6, 100, "mm"))),
+    "qplate": dict(label="Q-plate", group="Beam modes", params=dict(
+        q=num("Topological charge q", 0.5, -3, 3, 0.5), retardance_deg=num("Retardance", 180, 0, 360, 5, "°"))),
+    "cylens": dict(label="Cylindrical lens", group="Beam modes", params=dict(
+        focal_mm=num("Focal length", 1000, -1e6, 1e6, 50, "mm"), axis_deg=num("Focusing direction", 0, -180, 180, 5, "°"))),
+    "modeconv": dict(label="π/2 mode converter", group="Beam modes", params=dict(angle_deg=num("Angle", 45, -180, 180, 5, "°"))),
+    "modefilter": dict(label="Mode sorter output", group="Beam modes", params=dict(charge=num("Passes orbital angular momentum", 1, -6, 6, 1))),
     "plate": dict(label="Glass plate", group="Lenses and filters", params=dict(
-        material=opt("Material", "BK7", GLASS), thickness_mm=num("Thickness", 5, 0.01, 100, 0.1, "mm"))),
+        material=opt("Material", "BK7", GLASS), thickness_mm=num("Thickness", 5, 0.01, 100, 0.1, "mm"),
+        faces=opt("Faces", "coated", ["coated", "uncoated"], ideal="coated"))),
     "block": dict(label="Beam block", group="Lenses and filters", params={}),
     # ---- fibre
     "collimator": dict(label="Fibre collimator", group="Fibre optics", ports=[[-30, 0, 0]], params=dict(
         waist_mm=_waist, T=_T(0.95))),
     "fbs": dict(label="Fibre beam splitter", group="Fibre optics", ports=[[-30, 8, 0], [-30, -8, 0], [30, 8, 0], [30, -8, 0]],
-                params=dict(R=num("Cross-coupling ratio", 0.5, 0, 1, 0.01), loss=num("Loss", 0.02, 0, 0.9, 0.01))),
+                params=dict(R=num("Cross-coupling ratio", 0.5, 0, 1, 0.01), loss=num("Loss", 0.02, 0, 0.9, 0.01, ideal=0.0))),
     "fpc": dict(label="Fibre polarisation controller", group="Fibre optics", ports=[[-60, 0, 0], [60, 0, 0]], params=dict(
         a1=num("λ/4 paddle", 0, -180, 180, 1, "°"), a2=num("λ/2 paddle", 0, -180, 180, 1, "°"),
         a3=num("λ/4 paddle (2)", 0, -180, 180, 1, "°"), design_nm=_design)),
     "fatt": dict(label="Fibre attenuator", group="Fibre optics", ports=[[-20, 0, 0], [20, 0, 0]], params=dict(
         att_db=num("Attenuation", 3, 0, 100, 0.5, "dB"))),
     "fcirc": dict(label="Fibre circulator (1→2→3)", group="Fibre optics", ports=[[-30, 0, 0], [30, 0, 0], [0, -20, 0]], params=dict(
-        loss_db=num("Insertion loss", 0.8, 0, 20, 0.1, "dB"), iso_db=num("Isolation", 45, 0, 80, 1, "dB"))),
+        loss_db=num("Insertion loss", 0.8, 0, 20, 0.1, "dB", ideal=0.0), iso_db=num("Isolation", 45, 0, 80, 1, "dB", ideal=INF))),
     # ---- detectors
     "spad": dict(label="Single-photon detector", group="Detectors", ports=[[53, 0, 0]], params=dict(
-        eff=_eff(0.65), dark=num("Dark counts", 100, 0, 1e6, 10, "/s"), jitter_ps=num("Timing jitter (FWHM)", 350, 0, 1e4, 10, "ps"),
-        dead_ns=num("Dead time", 45, 0, 1e4, 5, "ns"), delay_ns=num("Electronic delay", 0, -1e5, 1e5, 0.1, "ns"),
-        diameter_mm=num("Collection aperture", 10, 0.01, 25, 0.1, "mm"))),
+        eff=_eff(0.65), dark=num("Dark counts", 100, 0, 1e6, 10, "/s", ideal=0.0), jitter_ps=num("Timing jitter (FWHM)", 350, 0, 1e4, 10, "ps", ideal=0.0),
+        dead_ns=num("Dead time", 45, 0, 1e4, 5, "ns", ideal=0.0), delay_ns=num("Electronic delay", 0, -1e5, 1e5, 0.1, "ns"),
+        diameter_mm=num("Collection aperture", 10, 0.01, 25, 0.1, "mm"),
+        afterpulse=num("Afterpulse probability", 0, 0, 0.5, 0.005, ideal=0.0),
+        jitter_tail_ps=num("Jitter tail (exponential)", 0, 0, 1e4, 10, "ps", ideal=0.0),
+        gate_ns=num("Gate width (0 = free running)", 0, 0, 1e6, 1, "ns", ideal=0.0),
+        gate_mhz=num("Gate rate", 1, 0.001, 1e4, 0.1, "MHz"))),
     "powermeter": dict(label="Power meter", group="Detectors", params=dict(diameter_mm=num("Aperture", 10, 0.1, 25, 0.5, "mm"))),
-    "camera": dict(label="Camera", group="Detectors", params=dict(sensor_mm=num("Sensor width", 8, 0.1, 25, 0.5, "mm"))),
-    "spectrometer": dict(label="Spectrometer", group="Detectors", params={}),
+    "camera": dict(label="Camera", group="Detectors", params=dict(
+        sensor_mm=num("Sensor width", 8, 0.1, 25, 0.5, "mm"), exposure_ms=num("Exposure (0 = noiseless)", 0, 0, 1e6, 1, "ms", ideal=0.0),
+        qe=num("Quantum efficiency", 0.9, 0, 1, 0.01, ideal=1.0), dark_e=num("Dark current per pixel", 1, 0, 1e6, 0.1, "e⁻/s", ideal=0.0),
+        read_e=num("Read noise", 2, 0, 1e4, 0.5, "e⁻", ideal=0.0))),
+    "spectrometer": dict(label="Spectrometer", group="Detectors", params=dict(resolution_nm=num("Resolution (0 = perfect)", 0, 0, 100, 0.05, "nm", ideal=0.0))),
     "polarimeter": dict(label="Polarimeter", group="Detectors", params={}),
     "bhd": dict(label="Balanced homodyne detector", group="Detectors", params=dict(
-        eff=_eff(0.98), freq_mhz=num("Analysis frequency", 5, 0.001, 1e4, 0.5, "MHz"))),
+        eff=_eff(0.98), freq_mhz=num("Analysis frequency", 5, 0.001, 1e4, 0.5, "MHz"),
+        clearance_db=num("Shot noise above electronics (0 = no noise)", 0, 0, 100, 1, "dB", ideal=0.0))),
 }
 
 FIBER = dict(label="Fibre cable", params=dict(
-    kind=opt("Fibre", "Polarisation-maintaining", ["Polarisation-maintaining", "Single-mode"]),
+    kind=opt("Fibre", "Polarisation-maintaining", ["Polarisation-maintaining", "Single-mode", "Multimode"]),
     length_m=num("Length", 1, 0.01, 1e5, 0.1, "m"), stretch_um=num("Stretcher", 0, -1e5, 1e5, 0.1, "µm"),
-    loss_db_km=num("Attenuation", 3, 0, 100, 0.1, "dB/km"),
-    bend1=num("Bend rotation θ₁ (single-mode)", 20, -180, 180, 1, "°"), bend2=num("Bend retardance δ (single-mode)", 40, -360, 360, 1, "°"),
-    bend3=num("Bend rotation θ₂ (single-mode)", 10, -180, 180, 1, "°")))
+    loss_db_km=num("Attenuation", 3, 0, 100, 0.1, "dB/km", ideal=0.0),
+    dispersion=opt("Dispersion", "silica", ["silica", "none"], ideal="none"),
+    bend1=num("Bend rotation θ₁ (single-mode)", 20, -180, 180, 1, "°", ideal=0.0), bend2=num("Bend retardance δ (single-mode)", 40, -360, 360, 1, "°", ideal=0.0),
+    bend3=num("Bend rotation θ₂ (single-mode)", 10, -180, 180, 1, "°", ideal=0.0)))
+
+# Starting points for real parts: typical catalogue values, not any one maker's datasheet.
+PRESETS_TYPICAL = dict(
+    laser={"HeNe": dict(wavelength_nm=633, power_mw=2, linewidth_mhz=1400, waist_mm=0.4),
+           "Diode laser": dict(wavelength_nm=780, power_mw=50, linewidth_mhz=1, waist_mm=0.6),
+           "Narrow fibre laser": dict(wavelength_nm=1550, power_mw=10, linewidth_mhz=0.001, waist_mm=1.0),
+           "Ti:sapphire, pulsed": dict(wavelength_nm=800, power_mw=500, pulses="pulsed", rep_mhz=80, pulse_ps=0.12, waist_mm=1.0)},
+    mirror={"Dielectric, 810 nm": dict(coating="dielectric stack", design_nm=810, pairs=10),
+            "Protected silver": dict(coating="silver", design_nm=633), "Protected gold": dict(coating="gold", design_nm=1550),
+            "Protected aluminium": dict(coating="aluminium", design_nm=500)},
+    bs={"Cube, 700-900 nm": dict(R=0.5, loss=0.02, design_nm=800, slope=0.03, sp_split=0.05, sp_phase_deg=10)},
+    spad={"Silicon photon counter": dict(eff=0.65, dark=100, jitter_ps=350, dead_ns=35, afterpulse=0.005, jitter_tail_ps=200),
+          "Superconducting nanowire": dict(eff=0.9, dark=10, jitter_ps=30, dead_ns=20, afterpulse=0, jitter_tail_ps=0),
+          "InGaAs, gated": dict(eff=0.2, dark=2000, jitter_ps=200, dead_ns=1000, afterpulse=0.03, gate_ns=5, gate_mhz=10)},
+)
+for _type, _values in PRESETS_TYPICAL.items():
+    CATALOG[_type]["typical"] = _values
 
 DETECTORS = {k for k, v in CATALOG.items() if v["group"] == "Detectors"}
 
 
-def params_of(spec, given):
+def is_ideal(item, mode):
+    """A part's own mode wins over the bench's."""
+    own = "theory" if mode == "theory" else item.get("mode") or mode
+    if own not in ("ideal", "real", "theory"):
+        raise ValueError(f"The mode must be 'ideal', 'real' or 'theory', not {own!r}")
+    return own != "real"  # theory mode runs the engine on ideal parts and derives the equations beside it
+
+
+def params_of(spec, given, ideal=False):
     """Fill defaults and hold every value to its allowed range."""
     out = {}
     for name, s in spec["params"].items():
         v = given.get(name, s["default"])
-        if "options" in s:
+        if s.get("text"):
+            v = str(v)[:200]
+        elif "options" in s:
             if v not in s["options"]:
                 raise ValueError(f"{spec['label']}: {s['label']} cannot be {v!r}")
         else:
@@ -210,7 +300,7 @@ def params_of(spec, given):
             if not math.isfinite(v):
                 raise ValueError(f"{spec['label']}: {s['label']} must be a finite number")
             v = min(max(v, s["min"]), s["max"])
-        out[name] = v
+        out[name] = s["ideal"] if ideal and "ideal" in s else v
     return out
 
 
@@ -319,11 +409,12 @@ class Surface:
 
 
 class Component:
-    def __init__(self, item):
+    def __init__(self, item, mode="real"):
         self.id, self.type = str(item["id"]), item["type"]
         if self.type not in CATALOG:
             raise ValueError(f"Unknown component type {self.type!r}")
-        self.p = params_of(CATALOG[self.type], item.get("params", {}))
+        self.ideal = is_ideal(item, mode)
+        self.p = params_of(CATALOG[self.type], item.get("params", {}), self.ideal)
         self.pos = np.array([float(v) for v in item["pos"]]) * 1e-3
         yaw, pitch = math.radians(float(item.get("yaw", 0))), math.radians(float(item.get("pitch", 0)))
         cy, sy, cp, sp = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch)
@@ -339,7 +430,7 @@ class Component:
     def _geometry(self):
         t, p, back = self.type, self.p, [-1, 0, 0]
         d45 = math.sqrt(0.5)
-        if t in ("laser", "sld", "emitter"):
+        if t in ("laser", "sld", "emitter", "fock", "entangled"):
             return [], ([-61e-3, 0, 0], [60e-3, 20e-3, 20e-3])
         if t in ("mirror", "coupler"):
             return [Surface("face", [p["piezo_nm"] * 1e-9, 0, 0], back, IN)], None
@@ -458,7 +549,7 @@ def respond(c, s, P, k, shape):
     r2 = E @ r3
     same = lambda O: E @ O @ E.T
     I2 = np.eye(2)
-    clip = through(shape, r2, s.a)
+    clip = 1.0 if c.ideal else through(shape, r2, s.a)  # an ideal part never clips the beam it acts on
     amp = math.sqrt(clip)
 
     def bounce(rs, rp, scale=1.0, f=None):
@@ -470,6 +561,16 @@ def respond(c, s, P, k, shape):
         J = basis(k2) @ _sp(k, k2, nn, rs, rp) @ E.T * amp * scale
         return Out(P, k2, shape.lens(f) if f else shape, J)
 
+    if t == "mirror" and p["coating"] != "as set":
+        if not front:
+            return []
+        angle = math.acos(min(abs(k @ n), 1.0))
+        unit_s, unit_p = bounce(1, 0), bounce(0, 1)
+
+        def J(w, a=unit_s.J, b=unit_p.J):
+            rs, rp = coatings.mirror(p["coating"], 2 * math.pi * C / np.atleast_1d(w), angle, p["design_nm"] * 1e-9, p["pairs"])
+            return rs[:, None, None] * a + rp[:, None, None] * b
+        return [Out(P, unit_s.k, unit_s.shape, J)]
     if t in ("mirror", "retro"):
         return [bounce(-1, 1, math.sqrt(p["R"]))] if front else []
     if t == "coupler":
@@ -480,6 +581,17 @@ def respond(c, s, P, k, shape):
     if t == "bs":
         g = lambda w: 2 * IN * (bk7(w) - N_AIR)
         R, T = p["R"] * (1 - p["loss"]), (1 - p["R"]) * (1 - p["loss"])
+        if p["slope"] or p["sp_split"] or p["sp_phase_deg"]:  # a real coating: depends on colour and polarisation
+            def split(w, sign):
+                lam = 2e9 * math.pi * C / np.atleast_1d(w)
+                return np.clip(p["R"] + p["slope"] * (lam - p["design_nm"]) / 100 + sign * p["sp_split"] / 2, 0, 1)
+            half = cmath.exp(1j * math.radians(p["sp_phase_deg"]) / 2)
+            unit_s, unit_p = bounce(1j * half, 0), bounce(0, -1j / half)
+            through_s, through_p = same(_sp(k, k, n, 1, 0)) * amp, same(_sp(k, k, n, 0, 1)) * amp
+            keep = 1 - p["loss"]
+            reflect = lambda w: np.multiply.outer(np.sqrt(split(w, 1) * keep), unit_s.J) + np.multiply.outer(np.sqrt(split(w, -1) * keep), unit_p.J)
+            pass_on = lambda w: np.multiply.outer(np.sqrt((1 - split(w, 1)) * keep), through_s) + np.multiply.outer(np.sqrt((1 - split(w, -1)) * keep), through_p)
+            return [Out(P, unit_s.k, unit_s.shape, reflect, g), Out(P, k, shape, pass_on, g)]
         o = bounce(1j, -1j, math.sqrt(R))
         o.opl = g
         return [o, Out(P, k, shape, I2 * math.sqrt(T) * amp, g)]
@@ -539,7 +651,12 @@ def respond(c, s, P, k, shape):
             raise ValueError("Lens: focal length must be at least 1 mm in magnitude")
         lateral = r3 - (r3 @ n) * n
         k2 = unit(k / abs(k @ n) - lateral / f)
-        return [Out(P, k2, shape.lens(f), basis(k2) @ E.T * math.sqrt(p["T"]) * amp, -(lateral @ lateral) / (2 * f))]
+        out = [Out(P, k2, shape.lens(f), basis(k2) @ E.T * math.sqrt(p["T"]) * amp, -(lateral @ lateral) / (2 * f))]
+        if p["faces"] == "uncoated":  # each face reflects about 4 %; the reflection is treated as coming from a flat face
+            face = ((bk7(2 * math.pi * C / shape.lam) - 1) / (bk7(2 * math.pi * C / shape.lam) + 1)) ** 2
+            out[0].J = out[0].J * float(1 - face)
+            out.append(bounce(-1, 1, float(math.sqrt(1 - (1 - face) ** 2))))
+        return out
     if t == "iris":
         return [Out(P, k, shape, I2 * amp)]
     if t == "slit":
@@ -558,13 +675,26 @@ def respond(c, s, P, k, shape):
         return [Out(P, k, shape, _scale(f, I2 * amp))]
     if t == "phase":
         return [Out(P, k, shape, I2 * amp, p["phase_deg"] / 360 * p["design_nm"] * 1e-9)]
+    if t in ("spiral", "slm", "qplate", "cylens", "modeconv", "modefilter"):
+        return [Out(P, k, shape, I2 * amp)]  # their action on the beam's shape is computed by engine/modes.py
     if t == "plate":
         g, d, ci = GLASS[p["material"]], p["thickness_mm"] * 1e-3, abs(k @ n)
         n0 = float(g(2 * math.pi * C / shape.lam))
         ct = math.sqrt(1 - (1 - ci * ci) / n0**2)
         side = unit(-n - ci * k) if ci < 1 - 1e-9 else np.zeros(3)
         shift = d * math.sqrt(1 - ci * ci) * (1 - ci / (n0 * ct))
-        return [Out(P + side * shift, k, shape, I2 * amp, lambda w: d * (np.sqrt(g(w) ** 2 - 1 + ci * ci) - N_AIR * ci))]
+        opl = lambda w: d * (np.sqrt(g(w) ** 2 - 1 + ci * ci) - N_AIR * ci)
+        if p["faces"] == "coated":
+            return [Out(P + side * shift, k, shape, I2 * amp, opl)]
+        # two bare faces: the whole plate is a weak cavity, solved exactly (its sideways walk between reflections is ignored)
+        rs, rp = (ci - n0 * ct) / (ci + n0 * ct), (n0 * ci - ct) / (n0 * ci + ct)
+        twice = lambda w: np.exp(2j * np.atleast_1d(w) / C * d * np.sqrt(g(np.atleast_1d(w)) ** 2 - 1 + ci * ci))
+        passed = lambda r, w: (1 - r * r) / (1 - r * r * twice(w))
+        back = lambda r, w: r * (1 - twice(w)) / (1 - r * r * twice(w))
+        ghost_s, ghost_p = bounce(1, 0), bounce(0, 1)
+        flat_s, flat_p = same(_sp(k, k, n, 1, 0)) * amp, same(_sp(k, k, n, 0, 1)) * amp
+        return [Out(P + side * shift, k, shape, lambda w: np.multiply.outer(passed(rs, w), flat_s) + np.multiply.outer(passed(rp, w), flat_p), opl),
+                Out(P, ghost_s.k, ghost_s.shape, lambda w: np.multiply.outer(back(rs, w), ghost_s.J) + np.multiply.outer(back(rp, w), ghost_p.J))]
     if t == "spdc":
         n1, n2 = SPDC_KINDS[p["kind"]]
         d = p["length_mm"] * 1e-3
@@ -608,11 +738,11 @@ def fiber_ports(c, port, port_waist=None):
     return []
 
 
-def fiber_cable(p, forward):
+def fiber_cable(p, forward, w0):
     """(J, optical path) of a cable, both functions of frequency. Reverse travel is the transpose."""
     L = p["length_m"]
     loss = 10 ** (-p["loss_db_km"] * L / 1000 / 20)
-    if p["kind"] == "Single-mode":
+    if p["kind"] in ("Single-mode", "Multimode"):
         rot = lambda a: np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
         d = math.radians(p["bend2"]) / 2
         U = rot(math.radians(p["bend3"])) @ np.diag([cmath.exp(-1j * d), cmath.exp(1j * d)]) @ rot(math.radians(p["bend1"]))
@@ -621,4 +751,10 @@ def fiber_cable(p, forward):
         def J(w):
             ph = np.asarray(w) / C * 4e-4 * L / 2
             return loss * (np.multiply.outer(np.exp(-1j * ph), np.diag([1, 0])) + np.multiply.outer(np.exp(1j * ph), np.diag([0, 1])))
-    return J, lambda w: silica(w) * (L + p["stretch_um"] * 1e-6)
+    length = L + p["stretch_um"] * 1e-6
+    if p["dispersion"] == "none":  # a pure delay: the phase is a straight line through the value and slope at w0
+        h = 1e-4 * w0
+        n0 = float(silica(w0))
+        slope = float((silica(w0 + h) * (w0 + h) - silica(w0 - h) * (w0 - h)) / (2 * h))
+        return J, lambda w: (slope + (n0 - slope) * w0 / np.asarray(w)) * length
+    return J, lambda w: silica(w) * length

@@ -1,6 +1,6 @@
 # QuantumLab 2 — implementation plan
 
-Status: proposal, 25 December 2026. Nothing below is built yet. The new interface (phase 2) and the desktop app (phase 8) are **on hold**; the physics comes first. Library survey and benchmarks: [LIBRARIES.md](LIBRARIES.md).
+Status, 26 December 2026: phases 0, 1, Q, J and 3 to 7 are built (see [README.md](README.md) for what each covers and its limits). The new interface (phase 2) and the desktop app (phase 8) are **on hold**. Library survey and benchmarks: [LIBRARIES.md](LIBRARIES.md).
 
 ## 1. Short version
 
@@ -13,9 +13,9 @@ Status: proposal, 25 December 2026. Nothing below is built yet. The new interfac
 | Order | Safety net → backends and real/ideal → circuits → pulsed and multi-photon → entangled states → beam modes → detection → realism → Julia. |
 | Interface, desktop app | On hold. When resumed: React + react-three-fiber in Tauri 2 (§3, §9). |
 
-## 2. Where we are
+## 2. Where we started
 
-### How the current simulation works
+### How version 1 worked
 
 No physics or quantum framework. It is Python 3.15 and **NumPy**, nothing else.
 
@@ -291,6 +291,8 @@ Pulsed events are sampled from the exact pattern probabilities. Continuous-wave 
 
 ## 9. Interface and experience (on hold)
 
+Superseded by [UI_PLAN.md](UI_PLAN.md) (26 December 2026), awaiting approval.
+
 ```
 ┌ experiment ─ Build | Run ─ [Ideal ● Real] ─ 3D | Top ─ search (Ctrl+K) ┐
 │ parts    │                                                 │ inspector │
@@ -318,6 +320,8 @@ Before any UI code, you get **two visual mock-ups** and pick one.
 Speed target: geometry preview follows the mouse; the full quantum solve follows within a fraction of a second for bench-sized setups, with progress and cancel for heavy ones.
 
 ## 10. Phases
+
+Phases 3 to 7 are detailed in [PHYSICS_PLAN.md](PHYSICS_PLAN.md) and were built on 26 December 2026; the limits are listed in [README.md](README.md).
 
 Size is relative effort: S, M, L, XL. Each phase ends with a working app and passing tests.
 

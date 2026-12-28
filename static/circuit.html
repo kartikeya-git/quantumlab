@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantumLab circuits</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231f5f8b'/><path d='M3 10h26M3 22h26M16 10v12' stroke='white' stroke-width='2.6' fill='none'/><circle cx='16' cy='10' r='4' fill='white'/></svg>">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<script src="vendor/katex/katex.min.js" defer></script>
+<script type="module" src="circuit.js"></script>
+</head>
+<body class="circuit">
+<header>
+  <h1>QuantumLab</h1>
+  <nav class="pages" aria-label="Pages"><a href="index.html">Optical bench</a><a href="circuit.html" aria-current="page">Circuits</a></nav>
+  <label class="pick">Example <select id="example"></select></label>
+  <div class="group"><button id="new">New</button><button id="open">Open</button><button id="save">Save</button><input id="file" type="file" accept=".json,.qasm" hidden></div>
+  <div class="group"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+  <label class="pick">Bundle <select id="bundle"></select></label>
+  <button id="uses" aria-label="What each bundle uses" title="What each bundle uses">?</button>
+  <div class="group" role="group" aria-label="Real or ideal hardware"><button id="m-real">Real</button><button id="m-ideal">Ideal</button></div>
+  <button id="eqs-on" aria-pressed="false">Equations</button>
+  <label class="pick">Shots <input id="shots" type="number" min="0" max="1000000" step="100"></label>
+  <button id="again">Sample again</button>
+  <label class="pick"><input id="verify" type="checkbox"> Verify</label>
+  <p id="status" role="status"></p>
+</header>
+<nav id="parts" aria-label="Gates"></nav>
+<main class="board"><p id="hint" class="muted"></p><div id="view" tabindex="0" aria-label="Circuit. Arrow keys move, Enter places or selects, Delete removes."></div></main>
+<aside id="side" aria-label="Properties"></aside>
+<aside id="eqs" aria-label="Equations" hidden></aside>
+<section id="dock" aria-label="Results">
+  <div id="tabs" role="tablist"></div>
+  <div id="panel" role="tabpanel"></div>
+</section>
+</body>
+</html>

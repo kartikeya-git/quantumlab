@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Direction B — Precision Instrument Deck · QuantumLab v3 PoC</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<script src="../vendor/katex/katex.min.js" defer></script>
+<script type="importmap">{"imports": {"three": "../vendor/three.module.js"}}</script>
+<style>
+  :root {
+    --bg: #101317; --surface: #161a20; --surface2: #1c2129; --line: #2a313c;
+    --ink: #e8ecf1; --ink2: #8e99a8; --accent: #f06a38; --blue: #6aa9e9; --ok: #35c48c;
+    --stage-bg: #0b0e12;
+    color-scheme: dark;
+    font: 13px/1.45 "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  :root[data-theme="light"], body[data-theme="light"] {
+    --bg: #ecefe9; --surface: #f7f8f5; --surface2: #ffffff; --line: #c6ccc3;
+    --ink: #171b20; --ink2: #55606c; --accent: #d94e1f; --blue: #235c96; --ok: #158457;
+    --stage-bg: #e2e6df;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
+
+  /* Architectural Braun / Linear 2-column grid with bottom derivation rail */
+  .shell {
+    height: 100vh; display: grid;
+    grid-template: 48px minmax(0, 1fr) 74px / minmax(0, 1fr) 416px;
+    grid-template-areas: "top top" "stage deck" "strip deck";
+  }
+
+  /* Clean single-row header */
+  header {
+    grid-area: top; display: flex; align-items: center; gap: 14px;
+    padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--line);
+  }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; font-size: 12px; }
+  .logo-sq { width: 10px; height: 10px; border-radius: 2px; background: var(--accent); }
+  .nav-links { display: flex; gap: 4px; padding-left: 10px; border-left: 1px solid var(--line); }
+  .nav-links a, .btn {
+    border: 1px solid transparent; background: transparent; color: var(--ink2); text-decoration: none;
+    padding: 5px 10px; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 550; cursor: pointer;
+    transition: all .14s ease;
+  }
+  .nav-links a:hover, .btn:hover { color: var(--ink); background: rgba(128,140,155,0.12); }
+  .nav-links a.on { color: var(--ink); background: var(--surface2); border-color: var(--line); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: var(--bg); }
+  .seg button {
+    border: 0; background: transparent; color: var(--ink2); padding: 4px 11px;
+    font: inherit; font-size: 12px; font-weight: 550; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--surface2); color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
+  .spacer { flex: 1; }
+  .btn.bordered { border-color: var(--line); background: var(--surface2); color: var(--ink); }
+
+  /* Main Stage: toggles between Live 3D Table and Live Anatomy Isometric Schematic */
+  .stage-wrap {
+    grid-area: stage; position: relative; overflow: hidden; background: var(--stage-bg);
+    border-right: 1px solid var(--line);
+  }
+  #stage3d, #stage-iso { position: absolute; inset: 0; }
+  #stage3d canvas { display: block; width: 100%; height: 100%; }
+  #stage-iso { display: none; align-items: center; justify-content: center; padding: 20px; }
+  .stage-wrap.iso-mode #stage3d { display: none; }
+  .stage-wrap.iso-mode #stage-iso { display: flex; }
+
+  .stage-float {
+    position: absolute; top: 14px; left: 16px; right: 16px; z-index: 6;
+    display: flex; justify-content: space-between; align-items: center; pointer-events: none;
+  }
+  .stage-float > * { pointer-events: auto; }
+  .stage-badge {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 7px;
+    padding: 5px 11px; font-size: 11.5px; color: var(--ink2); font-variant-numeric: tabular-nums;
+  }
+  .stage-badge b { color: var(--ink); }
+
+  /* Bottom Derivation Strip */
+  .strip {
+    grid-area: strip; background: var(--surface); border-top: 1px solid var(--line); border-right: 1px solid var(--line);
+    display: flex; align-items: center; gap: 10px; padding: 0 16px; overflow-x: auto;
+  }
+  .strip-nav { display: flex; gap: 4px; flex: none; }
+  .strip-nav button {
+    width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--surface2); color: var(--ink); cursor: pointer; font-size: 13px;
+  }
+  .steps-row { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .step-pill {
+    flex: 1; min-width: 84px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+    padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--ink2); cursor: pointer; text-align: left; font: inherit; transition: all .14s ease;
+  }
+  .step-pill:hover { border-color: var(--ink2); color: var(--ink); }
+  .step-pill.on { border-color: var(--accent); background: var(--surface2); color: var(--ink); box-shadow: 0 0 0 1px var(--accent); }
+  .step-pill span { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; }
+  .step-pill b { font-size: 12px; font-weight: 600; white-space: nowrap; }
+
+  /* Right Precision Instrument Deck */
+  .deck {
+    grid-area: deck; background: var(--surface); display: flex; flex-direction: column; overflow: hidden;
+  }
+  .deck-tabs { display: flex; border-bottom: 1px solid var(--line); padding: 0 10px; gap: 4px; background: var(--bg); }
+  .deck-tabs button {
+    flex: 1; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink2);
+    padding: 11px 6px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .deck-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .deck-body { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; }
+
+  .module {
+    background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 13px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .mod-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink2); font-weight: 600; }
+  .mod-head code { font-family: Consolas, monospace; color: var(--accent); font-size: 11px; }
+
+  .eq-box {
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+    overflow-x: auto; font-size: 13px;
+  }
+  .eq-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink2); margin-bottom: 4px; }
+  .eq-box.hi { border-left: 3px solid var(--accent); }
+
+  /* Tactile Vernier Micrometer Drum */
+  .drum-wrap { display: flex; flex-direction: column; gap: 6px; }
+  .drum-track {
+    position: relative; height: 46px; border-radius: 8px; border: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(0,0,0,0.28), rgba(255,255,255,0.03) 48%, rgba(0,0,0,0.34));
+    overflow: hidden; cursor: ew-resize;
+  }
+  [data-theme="light"] .drum-track {
+    background: linear-gradient(180deg, #dde1dc, #f8faf8 48%, #d4d9d3);
+  }
+  .drum-center { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--accent); z-index: 3; }
+  .drum-svg { width: 100%; height: 100%; display: block; }
+
+  /* Homodyne Quadrature Squeezing Dial */
+  .quad-row { display: grid; grid-template-columns: 146px 1fr; gap: 12px; align-items: center; }
+  .quad-dial { width: 146px; height: 146px; cursor: grab; display: block; }
+  .quad-dial:active { cursor: grabbing; }
+  .stat-list { display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; font-size: 12px; }
+  .stat-item { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); padding-bottom: 4px; }
+  .stat-item b { font-family: Consolas, monospace; }
+
+  /* Visual BNC Node Patch-Bay */
+  .patch-canvas {
+    position: relative; height: 340px; border-radius: 9px; border: 1px solid var(--line);
+    background: radial-gradient(circle, rgba(128,140,152,0.18) 1px, transparent 1px) 0 0 / 16px 16px, var(--bg);
+    overflow: hidden;
+  }
+  .patch-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .p-node {
+    position: absolute; width: 118px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--surface2); box-shadow: 0 6px 16px rgba(0,0,0,0.22); cursor: move;
+    font-size: 11px;
+  }
+  .p-node-h { padding: 4px 8px; border-bottom: 1px solid var(--line); font-weight: 650; display: flex; justify-content: space-between; align-items: center; border-radius: 8px 8px 0 0; }
+  .p-node-b { padding: 6px 8px; color: var(--ink2); font-variant-numeric: tabular-nums; font-family: Consolas, monospace; font-size: 11px; }
+  .bnc { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--accent); background: var(--bg); display: inline-block; }
+
+  .anatomy-frame { width: 100%; height: 375px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); overflow: hidden; }
+
+  /* Live Isometric SVG styles */
+  #iso-svg { width: 100%; max-width: 780px; height: auto; }
+  .iso-part { transition: opacity .2s ease; }
+  .iso-part.dim { opacity: 0.42; }
+  .iso-part.active .p-stroke { stroke: var(--accent) !important; stroke-width: 1.8 !important; }
+  .iso-beam { transition: opacity .2s ease, stroke-width .2s ease; }
+</style>
+</head>
+<body data-theme="dark">
+<div class="shell">
+  <!-- Single-Row Architectural Header -->
+  <header>
+    <div class="logo"><span class="logo-sq"></span> QuantumLab</div>
+    <nav class="nav-links">
+      <a class="on" href="#">Bench</a>
+      <a href="../circuit.html">Circuits</a>
+      <a href="mockup-a-studio.html">Compare Direction A</a>
+      <a href="index.html">All Mock-ups</a>
+    </nav>
+    <div class="spacer"></div>
+    <div class="seg" role="group" aria-label="Physics mode">
+      <button id="pm-real" aria-pressed="false">Real</button>
+      <button id="pm-ideal" aria-pressed="false">Ideal</button>
+      <button id="pm-theory" aria-pressed="true">Theory</button>
+    </div>
+    <button class="btn bordered" id="btn-theme">Studio Paper</button>
+  </header>
+
+  <!-- Main Optical Stage: 3D Realistic Bench OR Live Anatomy Isometric Schematic -->
+  <main class="stage-wrap iso-mode" id="stage-wrap">
+    <div class="stage-float">
+      <div class="seg" role="group" aria-label="Stage view">
+        <button id="v-iso" aria-pressed="true">Anatomy Isometric</button>
+        <button id="v-3d" aria-pressed="false">3D Optical Table</button>
+      </div>
+      <div class="stage-badge" id="stage-readout">
+        Step <b>2 · Phase Shifter</b> · φ = <b id="hdr-phi">45°</b> · P(D1) = <b id="hdr-p1">85.4%</b>
+      </div>
+    </div>
+
+    <div id="stage3d"></div>
+
+    <!-- Live Anatomy-Crafted Isometric Schematic of the Active Mach–Zehnder Bench -->
+    <div id="stage-iso">
+      <svg id="iso-svg" viewBox="0 0 760 460" aria-label="Isometric Mach–Zehnder optical bench schematic">
+        <!-- Populated procedurally by true isometric projection matching Anatomy's 4-tone shading -->
+      </svg>
+    </div>
+  </main>
+
+  <!-- Bottom Synchronized Derivation Strip -->
+  <section class="strip" aria-label="Derivation Strip">
+    <div class="strip-nav">
+      <button id="st-prev" title="Previous step (Left arrow)">◀</button>
+      <button id="st-play" title="Step through automatically">▶</button>
+      <button id="st-next" title="Next step (Right arrow)">▶|</button>
+    </div>
+    <div class="steps-row" id="steps-row"></div>
+  </section>
+
+  <!-- Right Precision Instrument Deck -->
+  <aside class="deck" aria-label="Precision Instrument Deck">
+    <div class="deck-tabs" role="tablist">
+      <button id="dt-eq" aria-selected="true">Derivation &amp; Dials</button>
+      <button id="dt-patch" aria-selected="false">Patch-Bay</button>
+      <button id="dt-anat" aria-selected="false">Anatomy Cutaway</button>
+    </div>
+
+    <!-- Deck Tab 1: Synced KaTeX Derivation + Tactile Instruments -->
+    <div class="deck-body" id="dp-eq">
+      <div class="module">
+        <div class="mod-head"><span id="eq-step-name">Step 2 · Phase Shifter</span><code id="eq-mode-tag">THEORY · EXACT</code></div>
+        <div class="eq-box">
+          <div class="eq-label">Operator transformation</div>
+          <div id="katex-op"></div>
+        </div>
+        <div class="eq-box hi">
+          <div class="eq-label">State after this step</div>
+          <div id="katex-state"></div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-variant-numeric:tabular-nums;">
+          <div class="eq-box" style="padding:7px 10px;">
+            <div class="eq-label">P(Detector 1)</div>
+            <strong id="p-d1" style="font-size:17px; color:var(--accent);">85.4%</strong>
+          </div>
+          <div class="eq-box" style="padding:7px 10px;">
+            <div class="eq-label">P(Detector 2)</div>
+            <strong id="p-d2" style="font-size:17px; color:var(--blue);">14.6%</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tactile Vernier Micrometer Phase Drum (Anatomy-inspired hardware control) -->
+      <div class="module">
+        <div class="mod-head"><span>Micrometer Phase Drum · Drag or Scroll</span><code id="drum-read">φ = 45.0° (0.25π)</code></div>
+        <div class="drum-wrap">
+          <div class="drum-track" id="drum-track" title="Drag left/right or scroll mouse wheel">
+            <div class="drum-center"></div>
+            <svg class="drum-svg" id="drum-svg" viewBox="0 0 360 46"></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tactile Homodyne Quadrature Squeezing Dial -->
+      <div class="module">
+        <div class="mod-head"><span>Homodyne Quadrature Dial · Drag LO Phase</span><code id="quad-db">-5.2 dB</code></div>
+        <div class="quad-row">
+          <svg class="quad-dial" id="quad-svg" viewBox="0 0 150 150"></svg>
+          <div class="stat-list">
+            <div class="stat-item"><span>LO Phase θ</span><b id="q-theta">0°</b></div>
+            <div class="stat-item"><span>Squeezing r</span><b>0.69</b></div>
+            <div class="stat-item"><span>Var(X_θ)</span><b id="q-var">0.25</b></div>
+            <div class="stat-item"><span>vs Shot Noise</span><b id="q-sn" style="color:var(--ok)">-6.0 dB</b></div>
+            <span style="font-size:11px; color:var(--ink2); margin-top:2px;">Drag dial to rotate squeezing ellipse across shot-noise circle.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Deck Tab 2: Interactive Visual BNC Node Patch-Bay (Post-Processing Chain) -->
+    <div class="deck-body" id="dp-patch" style="display:none;">
+      <div class="module">
+        <div class="mod-head"><span>Visual Post-Processing Patch-Bay</span><code>DRAG NODES</code></div>
+        <div class="patch-canvas" id="patch-canvas">
+          <svg class="patch-svg" id="patch-svg"></svg>
+          <div class="p-node" id="pn-d1" style="left:12px; top:26px;">
+            <div class="p-node-h"><span>SPAD 1</span><span class="bnc"></span></div>
+            <div class="p-node-b" id="pn-d1-v">2.01 M/s</div>
+          </div>
+          <div class="p-node" id="pn-d2" style="left:12px; top:146px;">
+            <div class="p-node-h"><span>SPAD 2</span><span class="bnc"></span></div>
+            <div class="p-node-b" id="pn-d2-v">344 k/s</div>
+          </div>
+          <div class="p-node" id="pn-del" style="left:140px; top:146px;">
+            <div class="p-node-h"><span>Delay</span><span class="bnc"></span></div>
+            <div class="p-node-b" id="pn-del-v">+24.2 ns</div>
+          </div>
+          <div class="p-node" id="pn-coinc" style="left:156px; top:42px;">
+            <div class="p-node-h"><span>Coincidence</span><span class="bnc"></span></div>
+            <div class="p-node-b" id="pn-coinc-v">τ = 2.0 ns</div>
+          </div>
+          <div class="p-node" id="pn-out" style="left:228px; top:238px;">
+            <div class="p-node-h"><span>CHSH / g²</span><span class="bnc" style="border-color:var(--ok)"></span></div>
+            <div class="p-node-b" id="pn-out-v">g²(0) = 0.04</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; font-size:12px; color:var(--ink2);">
+          <label style="flex:1; display:flex; align-items:center; gap:8px;">Window
+            <input type="range" id="sl-win" min="0.5" max="10" step="0.5" value="2" style="flex:1; accent-color:var(--accent);">
+            <b id="val-win" style="color:var(--ink); font-family:Consolas,monospace;">2.0 ns</b>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Deck Tab 3: Live Embedded Anatomy Optical Isolator Cutaway (auto-matches Dark / Paper theme!) -->
+    <div class="deck-body" id="dp-anat" style="display:none;">
+      <div class="module">
+        <div class="mod-head"><span>Anatomy Cutaway · ISO-810</span><code>THEME SYNCED</code></div>
+        <div style="font-size:12px; color:var(--ink2);">
+          Toggle <strong>Studio Paper</strong> in the top bar — this embedded Anatomy cutaway automatically switches between calibrated Dark and Paper Light themes.
+        </div>
+        <iframe class="anatomy-frame" id="b-anat-frame" src="anatomy-isolator.html?embed=1" title="Anatomy Isolator Cutaway"></iframe>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from '../vendor/OrbitControls.js';
+import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
+import { Glow } from '../glow.js';
+import { M, loadModels, tableTop } from '../models.js';
+import { beamColor } from '../view3d.js';
+
+const $ = id => document.getElementById(id);
+const D2R = Math.PI / 180;
+
+let theme = 'dark';
+let viewMode = 'iso'; // 'iso' | '3d'
+let physMode = 'theory';
+let phi = 45;
+let stepIdx = 2;
+let quadTheta = 0; // degrees
+
+// ---- 6 Derivation Strip Steps (Exact QuantumLab sign conventions matching engine/theory.py)
+const STEPS = [
+  {
+    id: 'src', short: 'Source', title: 'Step 0 · Single-Photon Source',
+    op: String.raw`|\psi_0\rangle = a^\dagger |0\rangle = |1\rangle_a`,
+    state: () => String.raw`|\psi_0\rangle = |1\rangle_a`,
+    parts: ['laser'], beams: ['b0'],
+  },
+  {
+    id: 'bs1', short: 'BS 1 (50:50)', title: 'Step 1 · First Beam Splitter',
+    op: String.raw`a^\dagger \;\longrightarrow\; \tfrac{1}{\sqrt{2}}\!\left(b^\dagger + i\,c^\dagger\right)`,
+    state: () => String.raw`|\psi_1\rangle = \tfrac{1}{\sqrt{2}}\!\left(|1\rangle_b + i\,|1\rangle_c\right)`,
+    parts: ['bs1'], beams: ['b0', 'b1', 'b2'],
+  },
+  {
+    id: 'phase', short: 'Phase φ', title: 'Step 2 · Lower-Arm Phase Shifter',
+    op: () => String.raw`b^\dagger \;\longrightarrow\; e^{i\varphi}\,b^\dagger \qquad (\varphi = ${phi.toFixed(0)}^\circ)`,
+    state: () => String.raw`|\psi_2\rangle = \tfrac{1}{\sqrt{2}}\!\left(e^{i\varphi}|1\rangle_b + i\,|1\rangle_c\right)`,
+    parts: ['phase'], beams: ['b0', 'b1', 'b2', 'b3'],
+  },
+  {
+    id: 'mirrors', short: 'Mirrors M₁, M₂', title: 'Step 3 · Arm Folding Mirrors',
+    op: String.raw`b^\dagger \to -d^\dagger, \qquad c^\dagger \to -e^\dagger`,
+    state: () => String.raw`|\psi_3\rangle = -\tfrac{1}{\sqrt{2}}\!\left(e^{i\varphi}|1\rangle_d + i\,|1\rangle_e\right)`,
+    parts: ['m1', 'm2'], beams: ['b0', 'b1', 'b2', 'b3', 'b4'],
+  },
+  {
+    id: 'bs2', short: 'BS 2 (Recombine)', title: 'Step 4 · Recombining Beam Splitter',
+    op: String.raw`d^\dagger \to \tfrac{f^\dagger + i g^\dagger}{\sqrt{2}},\quad e^\dagger \to \tfrac{i f^\dagger + g^\dagger}{\sqrt{2}}`,
+    state: () => String.raw`|\psi_4\rangle = -e^{i\varphi/2}\!\left(\cos\tfrac{\varphi}{2}\,|1\rangle_f + i\sin\tfrac{\varphi}{2}\,|1\rangle_g\right)`,
+    parts: ['bs2'], beams: ['b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6'],
+  },
+  {
+    id: 'det', short: 'Detectors D₁, D₂', title: 'Step 5 · Detection Probabilities',
+    op: String.raw`P(D_1) = \cos^2\!\left(\tfrac{\varphi}{2}\right), \qquad P(D_2) = \sin^2\!\left(\tfrac{\varphi}{2}\right)`,
+    state: () => {
+      const p1 = Math.pow(Math.cos(phi * D2R / 2), 2), p2 = 1 - p1;
+      return String.raw`P(D_1) = ${p1.toFixed(3)}, \quad P(D_2) = ${p2.toFixed(3)}`;
+    },
+    parts: ['d1', 'd2'], beams: ['b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6'],
+  },
+];
+
+// Build Derivation Strip pills
+const stepsRow = $('steps-row');
+STEPS.forEach((st, i) => {
+  const b = document.createElement('button');
+  b.className = 'step-pill';
+  b.innerHTML = `<span>0${i}</span><b>${st.short}</b>`;
+  b.onclick = () => selectStep(i);
+  stepsRow.append(b);
+});
+
+// ---- Live Anatomy-Style Isometric Projection of the Mach–Zehnder Bench
+const isoP = (x, y, z = 0) => {
+  const a = 38 * D2R, e = 30 * D2R, s = 0.86;
+  const sx = 372 + s * (x * Math.cos(a) - y * Math.sin(a));
+  const sy = 258 + s * ((x * Math.sin(a) + y * Math.cos(a)) * Math.sin(e) - z * Math.cos(e));
+  return [sx, sy];
+};
+const pts = arr => arr.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+
+function boxIso(cx, cy, w, d, z0, h, id, label, lit = false) {
+  const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - d / 2, y1 = cy + d / 2, z1 = z0 + h;
+  const top = [isoP(x0, y0, z1), isoP(x1, y0, z1), isoP(x1, y1, z1), isoP(x0, y1, z1)];
+  const left = [isoP(x0, y1, z0), isoP(x1, y1, z0), isoP(x1, y1, z1), isoP(x0, y1, z1)];
+  const right = [isoP(x1, y0, z0), isoP(x1, y1, z0), isoP(x1, y1, z1), isoP(x1, y0, z1)];
+  const isL = theme === 'light';
+  const cTop = lit ? (isL ? '#ffffff' : '#2a3340') : (isL ? '#f5f6f3' : '#20262e');
+  const cL = isL ? '#e4e7e2' : '#171c23';
+  const cR = isL ? '#d3d7d1' : '#12161c';
+  const stroke = lit ? 'var(--accent)' : (isL ? '#2a3038' : '#7b8796');
+  const lp = isoP(cx, cy, z1 + 14);
+  return `<g class="iso-part" data-part="${id}">
+    <polygon points="${pts(left)}" fill="${cL}" stroke="${stroke}" stroke-width="0.9" class="p-stroke"/>
+    <polygon points="${pts(right)}" fill="${cR}" stroke="${stroke}" stroke-width="0.9" class="p-stroke"/>
+    <polygon points="${pts(top)}" fill="${cTop}" stroke="${stroke}" stroke-width="1.05" class="p-stroke"/>
+    <text x="${lp[0].toFixed(1)}" y="${lp[1].toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" fill="${lit ? 'var(--accent)' : 'var(--ink2)'}">${label}</text>
+  </g>`;
+}
+
+function drawIsometricBench() {
+  const isL = theme === 'light';
+  const st = STEPS[stepIdx];
+  const p1 = Math.pow(Math.cos(phi * D2R / 2), 2), p2 = 1 - p1;
+  const out = [];
+  // Optical breadboard deck
+  const bx0 = -280, bx1 = 290, by0 = -165, by1 = 185;
+  const deck = [isoP(bx0, by0, 0), isoP(bx1, by0, 0), isoP(bx1, by1, 0), isoP(bx0, by1, 0)];
+  const sideA = [isoP(bx0, by1, -18), isoP(bx1, by1, -18), isoP(bx1, by1, 0), isoP(bx0, by1, 0)];
+  const sideB = [isoP(bx1, by0, -18), isoP(bx1, by1, -18), isoP(bx1, by1, 0), isoP(bx1, by0, 0)];
+  out.push(`<polygon points="${pts(sideA)}" fill="${isL ? '#d4d8d2' : '#12161b'}" stroke="${isL ? '#9fa69e' : '#2d3540'}"/>`);
+  out.push(`<polygon points="${pts(sideB)}" fill="${isL ? '#c5cac3' : '#0d1014'}" stroke="${isL ? '#9fa69e' : '#2d3540'}"/>`);
+  out.push(`<polygon points="${pts(deck)}" fill="${isL ? '#ebeee9' : '#161b22'}" stroke="${isL ? '#8e968d' : '#35404d'}"/>`);
+  // Countersunk breadboard dots
+  for (let x = -240; x <= 250; x += 35) {
+    for (let y = -130; y <= 150; y += 35) {
+      const [hx, hy] = isoP(x, y, 0);
+      out.push(`<circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="1.2" fill="${isL ? '#b5bbb3' : '#2c3440'}"/>`);
+    }
+  }
+
+  // Beam segments (mode labels a..g synced with Derivation Strip!)
+  const Z = 36;
+  const segs = [
+    { id: 'b0', a: [-220, -70], b: [-110, -70], lbl: 'a', w: 1.0 },
+    { id: 'b1', a: [-110, -70], b: [90, -70],   lbl: 'b', w: 0.7 },
+    { id: 'b2', a: [-110, -70], b: [-110, 70],  lbl: 'c', w: 0.7 },
+    { id: 'b3', a: [90, -70],   b: [90, 70],    lbl: 'd', w: 0.7 },
+    { id: 'b4', a: [-110, 70],  b: [90, 70],    lbl: 'e', w: 0.7 },
+    { id: 'b5', a: [90, 70],    b: [230, 70],   lbl: 'f', w: Math.max(0.12, p1) },
+    { id: 'b6', a: [90, 70],    b: [90, 165],   lbl: 'g', w: Math.max(0.12, p2) },
+  ];
+  for (const s of segs) {
+    const lit = st.beams.includes(s.id);
+    const pA = isoP(s.a[0], s.a[1], Z), pB = isoP(s.b[0], s.b[1], Z);
+    const mid = [(pA[0] + pB[0]) / 2, (pA[1] + pB[1]) / 2 - 7];
+    const col = lit ? (isL ? '#d93829' : '#ff4d5e') : (isL ? '#a4aba3' : '#3a4452');
+    out.push(`<line class="iso-beam" x1="${pA[0].toFixed(1)}" y1="${pA[1].toFixed(1)}" x2="${pB[0].toFixed(1)}" y2="${pB[1].toFixed(1)}" stroke="${col}" stroke-width="${(lit ? 1.5 + 2.4 * s.w : 1.1).toFixed(1)}" stroke-linecap="round" opacity="${lit ? 0.95 : 0.4}"/>`);
+    if (lit) out.push(`<text x="${mid[0].toFixed(1)}" y="${mid[1].toFixed(1)}" text-anchor="middle" font-size="11" font-style="italic" font-weight="700" fill="${col}">${s.lbl}</text>`);
+  }
+
+  // Paint components strictly back-to-front (sorted by isometric depth)
+  const comps = [
+    { id: 'laser', x: -230, y: -70, w: 68, d: 34, h: 48, lbl: 'Laser 810nm' },
+    { id: 'bs1',   x: -110, y: -70, w: 28, d: 28, h: 48, lbl: 'BS 1' },
+    { id: 'm1',    x: -110, y: 70,  w: 24, d: 34, h: 52, lbl: 'Mirror M₁' },
+    { id: 'phase', x: -10,  y: -70, w: 18, d: 30, h: 48, lbl: `Phase ${phi}°` },
+    { id: 'm2',    x: 90,   y: -70, w: 24, d: 34, h: 52, lbl: 'Mirror M₂' },
+    { id: 'bs2',   x: 90,   y: 70,  w: 28, d: 28, h: 48, lbl: 'BS 2' },
+    { id: 'd1',    x: 235,  y: 70,  w: 44, d: 34, h: 48, lbl: `D₁ ${(p1 * 100).toFixed(0)}%` },
+    { id: 'd2',    x: 90,   y: 162, w: 34, d: 44, h: 48, lbl: `D₂ ${(p2 * 100).toFixed(0)}%` },
+  ].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+
+  for (const c of comps) {
+    out.push(boxIso(c.x, c.y, c.w, c.d, 0, c.h, c.id, c.lbl, st.parts.includes(c.id)));
+  }
+
+  $('iso-svg').innerHTML = out.join('');
+}
+
+// ---- Render Equations with Real Offline KaTeX
+function renderMath() {
+  const st = STEPS[stepIdx];
+  $('eq-step-name').textContent = st.title;
+  $('eq-mode-tag').textContent = physMode.toUpperCase() + (physMode === 'theory' ? ' · EXACT' : ' · LIVE');
+  const opTex = typeof st.op === 'function' ? st.op() : st.op;
+  const stTex = st.state();
+  if (window.katex) {
+    katex.render(opTex, $('katex-op'), { displayMode: true, throwOnError: false });
+    katex.render(stTex, $('katex-state'), { displayMode: true, throwOnError: false });
+  } else {
+    $('katex-op').textContent = opTex;
+    $('katex-state').textContent = stTex;
+  }
+  const p1 = Math.pow(Math.cos(phi * D2R / 2), 2), p2 = 1 - p1;
+  $('p-d1').textContent = (p1 * 100).toFixed(1) + '%';
+  $('p-d2').textContent = (p2 * 100).toFixed(1) + '%';
+  $('stage-readout').innerHTML = `Step <b>${stepIdx} · ${st.short}</b> · φ = <b>${phi.toFixed(0)}°</b> · P(D₁) = <b>${(p1 * 100).toFixed(1)}%</b>`;
+  $('pn-d1-v').textContent = (2.35 * p1).toFixed(2) + ' M/s';
+  $('pn-d2-v').textContent = (2.35 * p2).toFixed(2) + ' M/s';
+}
+
+function selectStep(i) {
+  stepIdx = (i + STEPS.length) % STEPS.length;
+  [...stepsRow.children].forEach((b, idx) => b.classList.toggle('on', idx === stepIdx));
+  drawIsometricBench();
+  renderMath();
+  if (update3DBeams) update3DBeams();
+}
+
+// ---- Tactile Vernier Micrometer Phase Drum
+function drawDrum() {
+  const svg = $('drum-svg');
+  const pxPerDeg = 3.2;
+  const out = [];
+  for (let d = -70; d <= 70; d += 5) {
+    const val = Math.round((phi + d) / 5) * 5;
+    const x = 180 + (val - phi) * pxPerDeg;
+    if (x < -10 || x > 370) continue;
+    const norm = ((val % 360) + 360) % 360;
+    const major = norm % 30 === 0;
+    out.push(`<line x1="${x.toFixed(1)}" y1="${major ? 18 : 27}" x2="${x.toFixed(1)}" y2="46" stroke="currentColor" opacity="${major ? 0.85 : 0.35}" stroke-width="${major ? 1.4 : 1}"/>`);
+    if (major) out.push(`<text x="${x.toFixed(1)}" y="13" text-anchor="middle" font-size="9.5" fill="currentColor" opacity="0.78" font-family="Consolas,monospace">${norm}°</text>`);
+  }
+  svg.innerHTML = out.join('');
+  $('drum-read').textContent = `φ = ${phi.toFixed(1)}° (${(phi / 180).toFixed(2)}π)`;
+}
+const drum = $('drum-track');
+let dDrag = false, dX = 0, dStart = 0;
+drum.addEventListener('pointerdown', e => { dDrag = true; dX = e.clientX; dStart = phi; drum.setPointerCapture(e.pointerId); });
+drum.addEventListener('pointermove', e => {
+  if (!dDrag) return;
+  phi = ((dStart - (e.clientX - dX) * 0.45) % 360 + 360) % 360;
+  drawDrum(); drawIsometricBench(); renderMath(); if (update3DBeams) update3DBeams();
+});
+drum.addEventListener('pointerup', () => { dDrag = false; });
+drum.addEventListener('wheel', e => {
+  e.preventDefault();
+  phi = ((phi + Math.sign(e.deltaY) * 5) % 360 + 360) % 360;
+  drawDrum(); drawIsometricBench(); renderMath(); if (update3DBeams) update3DBeams();
+}, { passive: false });
+
+// ---- Tactile Homodyne Quadrature Squeezing Dial
+function drawQuad() {
+  const svg = $('quad-svg');
+  const r = 0.69; // ~6 dB squeezing
+  const rx = 28 * Math.exp(-r), ry = 28 * Math.exp(r);
+  const rad = quadTheta * D2R;
+  const v = Math.exp(-2 * r) * Math.pow(Math.cos(rad), 2) + Math.exp(2 * r) * Math.pow(Math.sin(rad), 2);
+  const db = 10 * Math.log10(v);
+  $('quad-db').textContent = (db >= 0 ? '+' : '') + db.toFixed(1) + ' dB';
+  $('q-theta').textContent = Math.round(quadTheta) + '°';
+  $('q-var').textContent = v.toFixed(2);
+  $('q-sn').textContent = (db >= 0 ? '+' : '') + db.toFixed(1) + ' dB';
+  $('q-sn').style.color = db < 0 ? 'var(--ok)' : 'var(--accent)';
+
+  const ticks = Array.from({ length: 36 }, (_, i) => {
+    const a = i * 10 * D2R, maj = i % 3 === 0;
+    const r0 = maj ? 60 : 64, r1 = 68;
+    return `<line x1="${(75 + r0 * Math.cos(a)).toFixed(1)}" y1="${(75 + r0 * Math.sin(a)).toFixed(1)}" x2="${(75 + r1 * Math.cos(a)).toFixed(1)}" y2="${(75 + r1 * Math.sin(a)).toFixed(1)}" stroke="currentColor" opacity="${maj ? 0.55 : 0.25}"/>`;
+  }).join('');
+  const kx = 75 + 62 * Math.cos(rad), ky = 75 + 62 * Math.sin(rad);
+  svg.innerHTML = `
+    <circle cx="75" cy="75" r="70" fill="var(--bg)" stroke="var(--line)" stroke-width="1.2"/>
+    ${ticks}
+    <line x1="20" y1="75" x2="130" y2="75" stroke="var(--line)"/>
+    <line x1="75" y1="20" x2="75" y2="130" stroke="var(--line)"/>
+    <circle cx="75" cy="75" r="28" fill="none" stroke="var(--ink2)" stroke-dasharray="3 3" stroke-width="1.2"/>
+    <ellipse cx="75" cy="75" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" transform="rotate(${quadTheta.toFixed(1)} 75 75)"
+      fill="${db < 0 ? 'rgba(53,196,140,0.22)' : 'rgba(240,106,56,0.22)'}" stroke="${db < 0 ? 'var(--ok)' : 'var(--accent)'}" stroke-width="2"/>
+    <circle cx="${kx.toFixed(1)}" cy="${ky.toFixed(1)}" r="5" fill="var(--accent)" stroke="var(--surface2)" stroke-width="1.5"/>
+  `;
+}
+const qSvg = $('quad-svg');
+let qDrag = false;
+const setQuadFromEvt = e => {
+  const b = qSvg.getBoundingClientRect();
+  quadTheta = ((Math.atan2(e.clientY - (b.top + b.height / 2), e.clientX - (b.left + b.width / 2)) / D2R) + 360) % 360;
+  drawQuad();
+};
+qSvg.addEventListener('pointerdown', e => { qDrag = true; qSvg.setPointerCapture(e.pointerId); setQuadFromEvt(e); });
+qSvg.addEventListener('pointermove', e => { if (qDrag) setQuadFromEvt(e); });
+qSvg.addEventListener('pointerup', () => { qDrag = false; });
+
+// ---- Interactive Draggable Visual BNC Node Patch-Bay
+const patchWires = [
+  ['pn-d1', 'pn-coinc', '#f06a38'],
+  ['pn-d2', 'pn-del', '#6aa9e9'],
+  ['pn-del', 'pn-coinc', '#6aa9e9'],
+  ['pn-coinc', 'pn-out', '#35c48c'],
+];
+function drawPatchCables() {
+  const box = $('patch-canvas').getBoundingClientRect();
+  const out = [];
+  for (const [aId, bId, col] of patchWires) {
+    const a = $(aId), b = $(bId);
+    const x1 = a.offsetLeft + a.offsetWidth, y1 = a.offsetTop + 14;
+    const x2 = b.offsetLeft, y2 = b.offsetTop + 14;
+    const dx = Math.max(36, Math.abs(x2 - x1) * 0.5);
+    const d = `M${x1} ${y1} C${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+    out.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" opacity="0.85"/>`);
+    out.push(`<circle r="3.2" fill="#fff"><animateMotion dur="1.7s" repeatCount="indefinite" path="${d}"/></circle>`);
+  }
+  $('patch-svg').innerHTML = out.join('');
+}
+document.querySelectorAll('.p-node').forEach(node => {
+  let drag = null;
+  node.addEventListener('pointerdown', e => {
+    drag = { x: e.clientX, y: e.clientY, l: node.offsetLeft, t: node.offsetTop };
+    node.setPointerCapture(e.pointerId);
+  });
+  node.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const parent = $('patch-canvas');
+    node.style.left = Math.max(6, Math.min(parent.clientWidth - node.offsetWidth - 6, drag.l + e.clientX - drag.x)) + 'px';
+    node.style.top = Math.max(6, Math.min(parent.clientHeight - node.offsetHeight - 6, drag.t + e.clientY - drag.y)) + 'px';
+    drawPatchCables();
+  });
+  node.addEventListener('pointerup', () => { drag = null; });
+});
+$('sl-win').addEventListener('input', e => {
+  const w = Number(e.target.value);
+  $('val-win').textContent = w.toFixed(1) + ' ns';
+  $('pn-coinc-v').textContent = `τ = ${w.toFixed(1)} ns`;
+  $('pn-out-v').textContent = `g²(0) = ${(0.02 * w).toFixed(2)}`;
+});
+
+// ---- Optional Live 3D Optical Table inside Stage (lazy-initialized when toggled to 3D!)
+let threeReady = false, update3DBeams = null, set3DTheme = null;
+async function init3D() {
+  if (threeReady) return; threeReady = true;
+  const host = $('stage3d');
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  host.append(renderer.domElement);
+  const glow = new Glow(renderer);
+  const sc = new THREE.Scene();
+  sc.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  const cam = new THREE.PerspectiveCamera(36, 1, 5, 8000); cam.up.set(0, 0, 1);
+  const ctrl = new OrbitControls(cam, renderer.domElement);
+  ctrl.target.set(0, 20, 75); cam.position.set(-160, -520, 440); ctrl.update();
+  const sun = new THREE.DirectionalLight('#fff2e0', 1.9); sun.position.set(-380, -600, 1100); sun.castShadow = true;
+  const rim = new THREE.DirectionalLight('#8ab6ff', 0.5); rim.position.set(600, 700, 420);
+  sc.add(sun, rim);
+  const tbl = tableTop(1200, 800);
+  const slb = new THREE.Mesh(new THREE.BoxGeometry(1200, 800, 44), new THREE.MeshStandardMaterial({ color: '#1b2025', metalness: 0.6, roughness: 0.45 }));
+  slb.position.z = -22.5; sc.add(tbl, slb);
+
+  const models = await loadModels('../models.bin');
+  const Z = 100;
+  const addPart = (type, x, y, yaw) => {
+    const g = new THREE.Group(); g.position.set(x, y, Z); g.rotation.z = yaw * D2R;
+    if (models[type]) {
+      for (const m of models[type].meshes) {
+        const o = new THREE.Mesh(m.geometry, M[m.mat]); o.position.set(...m.at);
+        if (type === 'mirror') o.rotation.z = Math.PI;
+        g.add(o);
+      }
+    } else {
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(12, 18, 18), M.glass));
+    }
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 80, 20), M.steel);
+    rod.rotation.x = Math.PI / 2; rod.position.z = -60; g.add(rod);
+    sc.add(g);
+  };
+  addPart('laser', -320, -90, 0); addPart('bs', -130, -90, 0); addPart('mirror', -130, 110, -45);
+  addPart('phase', 0, -90, 0); addPart('mirror', 130, -90, 135); addPart('bs', 130, 110, 0);
+  addPart('spad', 310, 110, 0); addPart('spad', 130, 270, 90);
+
+  const bg = new THREE.Group(); sc.add(bg);
+  update3DBeams = () => {
+    bg.children.forEach(o => { o.geometry.dispose(); o.material.dispose(); }); bg.clear();
+    const c = beamColor(810), p1 = Math.pow(Math.cos(phi * D2R / 2), 2), p2 = 1 - p1;
+    const segs = [
+      [[-320, -90], [-130, -90], 1], [[-130, -90], [130, -90], 0.7], [[-130, -90], [-130, 110], 0.7],
+      [[130, -90], [130, 110], 0.7], [[-130, 110], [130, 110], 0.7],
+      [[130, 110], [310, 110], p1], [[130, 110], [130, 270], p2],
+    ];
+    for (const [a, b, s] of segs) {
+      if (s < 0.02) continue;
+      const va = new THREE.Vector3(...a, Z), vb = new THREE.Vector3(...b, Z), d = vb.clone().sub(va);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, d.length(), 12), new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(theme === 'dark' ? 1.5 + 4 * s : 1), toneMapped: false }));
+      m.position.copy(va).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
+      bg.add(m);
+    }
+  };
+  set3DTheme = () => {
+    const isL = theme === 'light';
+    sc.background = new THREE.Color(isL ? '#dde2df' : '#090c10');
+    tbl.material.color.setScalar(isL ? 2.3 : 1.0);
+    update3DBeams();
+  };
+  set3DTheme();
+
+  const fit = () => {
+    const w = host.clientWidth || 1, h = host.clientHeight || 1;
+    renderer.setSize(w, h); glow.setSize(); cam.aspect = w / h; cam.updateProjectionMatrix();
+  };
+  new ResizeObserver(fit).observe(host); fit();
+  (function loop() {
+    requestAnimationFrame(loop);
+    if (viewMode !== '3d') return;
+    ctrl.update();
+    if (theme === 'light') renderer.render(sc, cam);
+    else glow.render(sc, cam);
+  })();
+}
+
+// ---- Wire Controls
+$('v-iso').onclick = () => { viewMode = 'iso'; $('stage-wrap').classList.add('iso-mode'); $('v-iso').setAttribute('aria-pressed', 'true'); $('v-3d').setAttribute('aria-pressed', 'false'); };
+$('v-3d').onclick = async () => { viewMode = '3d'; $('stage-wrap').classList.remove('iso-mode'); $('v-iso').setAttribute('aria-pressed', 'false'); $('v-3d').setAttribute('aria-pressed', 'true'); await init3D(); };
+
+$('btn-theme').onclick = () => {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', theme);
+  document.body.setAttribute('data-theme', theme);
+  $('btn-theme').textContent = theme === 'dark' ? 'Studio Paper' : 'Dark Room';
+  $('b-anat-frame').src = theme === 'dark' ? 'anatomy-isolator.html?embed=1' : 'anatomy-isolator-light.html?embed=1';
+  drawIsometricBench();
+  if (set3DTheme) set3DTheme();
+};
+
+for (const m of ['real', 'ideal', 'theory']) {
+  $('pm-' + m).onclick = () => {
+    physMode = m;
+    for (const k of ['real', 'ideal', 'theory']) $('pm-' + k).setAttribute('aria-pressed', String(k === m));
+    renderMath();
+  };
+}
+
+function setDeckTab(which) {
+  for (const [k, pane] of [['eq', 'dp-eq'], ['patch', 'dp-patch'], ['anat', 'dp-anat']]) {
+    $('dt-' + k).setAttribute('aria-selected', String(k === which));
+    $(pane).style.display = k === which ? 'flex' : 'none';
+  }
+  if (which === 'patch') requestAnimationFrame(drawPatchCables);
+}
+$('dt-eq').onclick = () => setDeckTab('eq');
+$('dt-patch').onclick = () => setDeckTab('patch');
+$('dt-anat').onclick = () => setDeckTab('anat');
+
+$('st-prev').onclick = () => selectStep(stepIdx - 1);
+$('st-next').onclick = () => selectStep(stepIdx + 1);
+let playTimer = 0;
+$('st-play').onclick = () => {
+  if (playTimer) { clearInterval(playTimer); playTimer = 0; $('st-play').textContent = '▶'; }
+  else { $('st-play').textContent = '❚❚'; playTimer = setInterval(() => selectStep(stepIdx + 1), 1600); }
+};
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') selectStep(stepIdx + 1);
+  if (e.key === 'ArrowLeft') selectStep(stepIdx - 1);
+});
+
+// Init reliably whether DOMContentLoaded has already fired or is pending
+const boot = () => { drawDrum(); drawQuad(); selectStep(2); };
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
+else boot();
+</script>
+</body>
+</html>
