@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantumLab</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231f5f8b'/><path d='M3 20h10l6-9h10M13 20h16' stroke='white' stroke-width='2.6' fill='none'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports": {"three": "./vendor/three.module.js"}}</script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>QuantumLab</h1>
+  <label class="pick">Experiment <select id="preset"></select></label>
+  <div class="group"><button id="new">New</button><button id="open">Open</button><button id="save">Save</button><input id="file" type="file" accept=".json" hidden></div>
+  <div class="group"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+  <div class="group" role="group" aria-label="Gizmo"><button id="g-move" aria-pressed="true" title="W">Move</button><button id="g-turn" aria-pressed="false" title="E">Rotate</button></div>
+  <label class="pick">Snap <select id="snap"><option value="25">25 mm holes</option><option value="12.5">12.5 mm</option><option value="5">5 mm</option><option value="1">1 mm</option><option value="0">off</option></select></label>
+  <div class="group"><button id="frame" title="F">Fit view</button><button id="lights" aria-pressed="false" title="L">Room lights</button></div>
+  <p id="status" role="status"></p>
+</header>
+<nav id="parts" aria-label="Components"></nav>
+<main id="view"><div id="hint" hidden></div><div id="hover" hidden></div><div id="warn" role="alert" hidden></div></main>
+<aside id="side" aria-label="Properties"></aside>
+<section id="dock" aria-label="Instruments">
+  <div id="tabs" role="tablist"></div>
+  <div id="panel" role="tabpanel"></div>
+</section>
+</body>
+</html>
